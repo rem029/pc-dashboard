@@ -18,6 +18,7 @@ const SESSION_HOURS = 12;
 const DEBUG = !!process.env.DEBUG;
 const ROOT = new URL('../../../', import.meta.url).pathname;
 const PUBLIC = join(ROOT, 'apps/core/public');
+const PAGES = new Set(['/stats', '/processes', '/fans', '/terminal', '/actions', '/settings']);
 
 if (!process.env.AGENT_TOKEN) console.log('AGENT_TOKEN not set, using the dev token (fine on 127.0.0.1 only)');
 
@@ -314,14 +315,17 @@ const server = createServer(async (req, res) => {
       return res.writeHead(200, { 'content-type': 'font/woff2', 'cache-control': 'max-age=604800' }).end(readFileSync(f));
     }
     const vendor = VENDOR[url.pathname];
-    // Two separate pages: /login (public) and / (dashboard, only when logged in).
-    if (url.pathname === '/' || url.pathname === '/index.html') {
-      if (!loggedIn(req)) return res.writeHead(302, { location: '/login' }).end();
+    // Pages: /login (public) and one URL per service (dashboard, only when logged in).
+    // Every service page serves the same index.html; app.js shows the section that matches the URL.
+    if (url.pathname === '/') return res.writeHead(302, { location: '/stats' }).end();
+    if (PAGES.has(url.pathname) || url.pathname === '/index.html') {
+      if (!loggedIn(req)) return res.writeHead(302, { location: `/login?next=${encodeURIComponent(url.pathname)}` }).end();
+      url.pathname = '/index.html';
     } else if (url.pathname === '/login') {
-      if (loggedIn(req)) return res.writeHead(302, { location: '/' }).end();
+      if (loggedIn(req)) return res.writeHead(302, { location: '/stats' }).end();
       url.pathname = '/login.html';
     }
-    const file = vendor ? join(ROOT, vendor) : join(PUBLIC, normalize(url.pathname === '/' ? '/index.html' : url.pathname));
+    const file = vendor ? join(ROOT, vendor) : join(PUBLIC, normalize(url.pathname));
     if ((!vendor && !file.startsWith(PUBLIC + '/')) || !existsSync(file)) return res.writeHead(404).end('not found');
     res.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-cache' })
       .end(readFileSync(file));

@@ -27,6 +27,6 @@ Full plan + decisions: `~/.plans/pc-web-dashboard.md` (read it first). PC contex
 - Screenshots without installing a browser: `playwright-core` in /tmp + `executablePath: /var/lib/flatpak/app/com.google.Chrome/current/active/files/extra/chrome`, args `--headless=new --no-sandbox`.
 
 ## Next
-1. Test fan curve mode on real fans (fan2/fan4 unmanaged in CoolerControl first; user does it).
+1. ~~Test fan curve mode on real fans~~ passed 2026-12-06 (dashboard now controls fan2/fan4; CoolerControl leaves them unmanaged). Next: fan calibration + per-fan manual slider.
 2. Phase 3: clean architecture (modules/providers, settings schemas per module, rollups `samples_1m`, memory tuning: each process ~93 MB now, target total <100 MB idle-ish), then phases 4-9 per the plan.
 3. Open question: user mentioned "Impeccable" (design skill?), ask.

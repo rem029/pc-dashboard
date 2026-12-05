@@ -21,7 +21,7 @@ async function api(path, opts = {}) {
 const cmd = (type, payload = {}) =>
   api(`/api/agents/${encodeURIComponent(agentId)}/command`, { method: 'POST', body: JSON.stringify({ type, payload }) }).then((j) => j.result);
 
-function goLogin() { leaving = true; ws?.close(); location.replace('/login'); }
+function goLogin() { leaving = true; ws?.close(); location.replace(`/login?next=${location.pathname}`); }
 $('#logout').onclick = async () => { await api('/api/logout', { method: 'POST' }); goLogin(); };
 
 // ---------- theme: auto (follows the device) / dark / light ----------
@@ -45,8 +45,19 @@ function showTab(name) {
   if (name === 'actions') loadActions();
   if (name === 'settings') Settings.open();
 }
-for (const b of document.querySelectorAll('nav button')) b.onclick = () => showTab(b.dataset.tab);
-for (const b of document.querySelectorAll('[data-goto]')) b.onclick = () => showTab(b.dataset.goto);
+// Each tab has its own URL (/stats, /fans, ...). go() changes the URL, showTab() shows the section.
+const TABS = ['stats', 'processes', 'fans', 'terminal', 'actions', 'settings'];
+function tabFromUrl() { const t = location.pathname.slice(1); return TABS.includes(t) ? t : 'stats'; }
+function go(name) {
+  if (location.pathname !== `/${name}`) history.pushState(null, '', `/${name}`);
+  document.title = `${name[0].toUpperCase()}${name.slice(1)} · PC Dashboard`;
+  showTab(name);
+}
+for (const b of document.querySelectorAll('nav button')) b.onclick = () => go(b.dataset.tab);
+for (const b of document.querySelectorAll('[data-goto]')) b.onclick = () => go(b.dataset.goto);
+window.addEventListener('popstate', () => showTab(tabFromUrl())); // back / forward buttons
+// Open the page from the URL once every tab script (fans.js, ...) has loaded.
+window.addEventListener('DOMContentLoaded', () => go(tabFromUrl()));
 
 // ---------- live connection ----------
 function setStatus(cls, text) { const s = $('#status'); s.className = `chip ${cls}`; s.innerHTML = `<span class="dot"></span>${text}`; }

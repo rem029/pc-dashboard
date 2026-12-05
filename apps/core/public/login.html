@@ -4,7 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Log in · PC Dashboard</title>
-<script>document.documentElement.dataset.theme = localStorage.getItem('theme') ?? '';</script>
+<script>
+// After login, go back to the page you came from (only our own paths).
+function nextPage() { const n = new URLSearchParams(location.search).get('next') ?? ''; return /^\/[a-z]+$/.test(n) ? n : '/stats'; }
+document.documentElement.dataset.theme = localStorage.getItem('theme') ?? '';</script>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body class="login-page">
@@ -27,7 +30,7 @@
   const $ = (s) => document.querySelector(s);
   let setup = false, minLen = 3;
   fetch('/api/auth').then((r) => r.json()).then((a) => {
-    if (a.loggedIn) return location.replace('/');
+    if (a.loggedIn) return location.replace(nextPage());
     setup = a.setup; minLen = a.minPassword;
     if (!setup) return;
     $('#setupInfo').hidden = false; $('#pw2Field').hidden = false;
@@ -44,7 +47,7 @@
     const r = await fetch(setup ? '/api/setup' : '/api/login', {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password }),
     });
-    if (r.ok) return location.replace('/');
+    if (r.ok) return location.replace(nextPage());
     fail((await r.json().catch(() => ({}))).error ?? 'Login failed');
   };
 </script>
