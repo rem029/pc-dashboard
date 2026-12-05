@@ -1,0 +1,294 @@
+// Fans tab, CoolerControl-style: fan list with a profile picker each, profile list, profile editor
+// (Fixed / Graph with draggable points / Mix). The agent owns the real config; we edit a draft copy
+// and send the whole config with fans.setConfig on Save.
+const Fans = (() => {
+  const T_MIN = 20, T_MAX = 110; // graph x axis, °C
+  let state = null;   // last fans.state from the agent
+  let editId = null;  // profile being edited (null = editor closed)
+  let draft = null;   // edited copy of that profile
+  let selPoint = -1;  // selected graph point
+  let timer = null;
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const pct = (v) => (v == null ? '–' : `${Math.round(v)}%`);
+
+  async function open() {
+    await refresh();
+    clearInterval(timer);
+    timer = setInterval(() => { if ($('#tab-fans').hidden) clearInterval(timer); else refresh(); }, 2000);
+  }
+
+  async function refresh() {
+    try { state = await cmd('fans.state'); }
+    catch (e) { $('#fanWarn').hidden = false; $('#fanWarn').textContent = e.message; return; }
+    renderWarn(); renderFans(); renderProfiles();
+    if (editId) drawCurve(); // live temp marker
+  }
+
+  async function save(config) {
+    try { state = await cmd('fans.setConfig', { config }); return true; }
+    catch (e) { alert(e.message); return false; }
+    finally { renderWarn(); renderFans(); renderProfiles(); }
+  }
+
+  function renderWarn() {
+    const w = $('#fanWarn');
+    const managed = state.fans.filter((f) => f.profile);
+    if (!state.available.ok) { w.hidden = false; w.textContent = `Fan control unavailable: ${state.available.reason}`; }
+    else if (managed.length) { w.hidden = false; w.textContent = `This app controls ${managed.map((f) => fanLabel(f.id)).join(' + ')}. Keep them "unmanaged" in CoolerControl, or the two will fight.`; }
+    else w.hidden = true;
+  }
+
+  // ---------- fans ----------
+  function renderFans() {
+    const opts = (cur) => `<option value="">Not managed (BIOS / CoolerControl)</option>` +
+      Object.entries(state.config.profiles).map(([id, p]) => `<option value="${id}" ${id === cur ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
+    $('#fanList').innerHTML = state.fans.map((f) => `
+      <div class="item">
+        <div class="name">${esc(fanLabel(f.id))}<small>${f.rpm ?? '–'} rpm · ${f.id === 'gpu' ? 'graphics card' : `header ${f.id.replace('fan', '')}`}</small></div>
+        ${f.duty != null ? `<div class="bar"><i style="width:${f.duty}%"></i></div><div class="num">${pct(f.duty)}</div>` : ''}
+        ${f.controllable ? `<select data-fan="${f.id}">${opts(f.profile)}</select>` : `<span class="badge">read only</span>`}
+      </div>`).join('');
+    for (const s of document.querySelectorAll('#fanList select')) {
+      s.onchange = async () => {
+        const pid = s.value || null;
+        if (pid && !confirm(`Let this app drive ${s.dataset.fan} with "${state.config.profiles[pid].name}"?\nSet it to unmanaged in CoolerControl first.`)) { renderFans(); return; }
+        const config = structuredClone(state.config);
+        config.assign[s.dataset.fan] = pid;
+        await save(config);
+      };
+    }
+  }
+
+  // ---------- profile list ----------
+  const typeLabel = { fixed: 'Fixed', graph: 'Graph', mix: 'Mix' };
+  function describe(p) {
+    if (p.type === 'fixed') return `Fixed ${p.duty}%`;
+    if (p.type === 'graph') return `Graph · ${state.sources[p.source]} (${state.temps[p.source] == null ? '–' : Math.round(state.temps[p.source])}°C)`;
+    return `Mix (${p.mix}) · ${p.members.map((m) => state.config.profiles[m]?.name ?? m).join(', ')}`;
+  }
+  function renderProfiles() {
+    $('#profList').innerHTML = Object.entries(state.config.profiles).map(([id, p]) => `
+      <div class="item ${id === editId ? 'sel' : ''}" data-id="${id}" style="cursor:pointer">
+        <div class="name">${esc(p.name)}<small>${esc(describe(p))}${p.fn === 'smooth' ? ' · smooth' : ''}</small></div>
+        <div class="bar"><i style="width:${state.outputs[id] ?? 0}%"></i></div><div class="num">${pct(state.outputs[id])}</div>
+      </div>`).join('');
+    for (const el of document.querySelectorAll('#profList .item')) el.onclick = () => edit(el.dataset.id);
+  }
+
+  // ---------- editor ----------
+  function edit(id) {
+    editId = id;
+    draft = structuredClone(state.config.profiles[id]);
+    selPoint = -1;
+    renderEditor(); renderProfiles();
+    $('#profEditor').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+  $('#profNew').onclick = () => {
+    if (!state) return;
+    const id = `p${Date.now().toString(36)}`;
+    state.config.profiles[id] = { name: 'New profile', type: 'graph', source: 'cpu', points: [[40, 30], [70, 60], [85, 100]], fn: 'standard' };
+    edit(id); // not saved until Save
+  };
+
+  // Convert a profile to another type, keeping what makes sense.
+  function setType(t) {
+    const base = { name: draft.name, fn: draft.fn };
+    if (t === 'fixed') draft = { ...base, type: 'fixed', duty: draft.duty ?? 50 };
+    if (t === 'graph') draft = { ...base, type: 'graph', source: draft.source ?? 'cpu', points: draft.points ?? [[40, 30], [70, 60], [85, 100]] };
+    if (t === 'mix') draft = { ...base, type: 'mix', mix: draft.mix ?? 'max', members: draft.members ?? [] };
+    selPoint = -1;
+    renderEditor();
+  }
+
+  function renderEditor() {
+    const box = $('#profEditor');
+    box.hidden = !editId;
+    if (!editId) return;
+    const seg = (name, cur, items) => `<span class="seg">${items.map(([v, l]) => `<button data-${name}="${v}" class="${v === cur ? 'on' : ''}">${l}</button>`).join('')}</span>`;
+    let body = '';
+    if (draft.type === 'fixed') {
+      body = `<label class="field">Speed: <b id="fixedVal">${draft.duty}%</b><input id="fixed" type="range" min="0" max="100" value="${draft.duty}"></label>`;
+    } else if (draft.type === 'graph') {
+      body = `
+        <label class="field">Temperature source
+          <select id="source">${Object.entries(state.sources).map(([k, l]) => `<option value="${k}" ${k === draft.source ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <canvas id="curve"></canvas>
+        <div class="row">
+          <button id="ptAdd" class="small">+ Point</button>
+          <button id="ptDel" class="small">− Point</button>
+          <span id="ptEdit" class="dim">Drag points. Tap a point to select it.</span>
+        </div>`;
+    } else {
+      const candidates = Object.entries(state.config.profiles).filter(([id, p]) => id !== editId && p.type !== 'mix');
+      body = `
+        <div class="field">Mix function ${seg('mix', draft.mix, [['max', 'Max'], ['avg', 'Average']])}</div>
+        <div class="field">Profiles to mix
+          ${candidates.map(([id, p]) => `<label><input type="checkbox" data-member="${id}" ${draft.members.includes(id) ? 'checked' : ''}> ${esc(p.name)} <span class="dim">(${pct(state.outputs[id])})</span></label>`).join('') || '<span>Make a Fixed or Graph profile first.</span>'}
+        </div>`;
+    }
+    box.innerHTML = `
+      <label class="field">Name <input id="pName" value="${esc(draft.name)}" maxlength="40"></label>
+      <div class="field">Type ${seg('type', draft.type, [['fixed', 'Fixed'], ['graph', 'Graph'], ['mix', 'Mix']])}</div>
+      <div class="field">Function ${seg('fn', draft.fn, [['standard', 'Standard'], ['smooth', 'Smooth']])}
+        <span>${draft.fn === 'smooth' ? 'Speeds up fast, slows down gently (no fan pumping).' : 'Follows the profile directly.'}</span></div>
+      ${body}
+      <div class="row">
+        <button id="pSave" class="primary">Save</button><button id="pCancel">Cancel</button>
+        <button id="pDel" class="danger" style="margin-left:auto">Delete</button>
+      </div>`;
+
+    $('#pName').oninput = (e) => { draft.name = e.target.value; };
+    for (const b of box.querySelectorAll('[data-type]')) b.onclick = () => setType(b.dataset.type);
+    for (const b of box.querySelectorAll('[data-fn]')) b.onclick = () => { draft.fn = b.dataset.fn; renderEditor(); };
+    for (const b of box.querySelectorAll('[data-mix]')) b.onclick = () => { draft.mix = b.dataset.mix; renderEditor(); };
+    for (const c of box.querySelectorAll('[data-member]')) c.onchange = () => {
+      draft.members = c.checked ? [...draft.members, c.dataset.member] : draft.members.filter((m) => m !== c.dataset.member);
+    };
+    if (draft.type === 'fixed') $('#fixed').oninput = (e) => { draft.duty = Number(e.target.value); $('#fixedVal').textContent = `${draft.duty}%`; };
+    if (draft.type === 'graph') setupCurve();
+
+    $('#pCancel').onclick = close;
+    $('#pSave').onclick = async () => {
+      const config = structuredClone(state.config);
+      config.profiles[editId] = draft;
+      if (await save(config)) close();
+    };
+    $('#pDel').onclick = async () => {
+      const usedBy = [
+        ...state.fans.filter((f) => f.profile === editId).map((f) => fanLabel(f.id)),
+        ...Object.values(state.config.profiles).filter((p) => p.type === 'mix' && p.members.includes(editId)).map((p) => p.name),
+      ];
+      if (usedBy.length) return alert(`Still used by: ${usedBy.join(', ')}`);
+      if (!confirm(`Delete "${draft.name}"?`)) return;
+      const config = structuredClone(state.config);
+      delete config.profiles[editId];
+      if (await save(config)) close();
+    };
+  }
+
+  function close() {
+    // a new, never-saved profile disappears again
+    editId = null; draft = null;
+    refresh();
+    $('#profEditor').hidden = true;
+  }
+
+  // ---------- graph editor (canvas, mouse + touch via pointer events) ----------
+  const PAD = { l: 34, r: 10, t: 10, b: 24 };
+  function geom() {
+    const cv = $('#curve');
+    const w = cv.clientWidth, h = cv.clientHeight;
+    return {
+      cv, w, h,
+      x: (t) => PAD.l + ((t - T_MIN) / (T_MAX - T_MIN)) * (w - PAD.l - PAD.r),
+      y: (d) => PAD.t + (1 - d / 100) * (h - PAD.t - PAD.b),
+      t: (px) => T_MIN + ((px - PAD.l) / (w - PAD.l - PAD.r)) * (T_MAX - T_MIN),
+      d: (py) => (1 - (py - PAD.t) / (h - PAD.t - PAD.b)) * 100,
+    };
+  }
+
+  function setupCurve() {
+    const cv = $('#curve');
+    let dragging = -1;
+    const pos = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    cv.onpointerdown = (e) => {
+      const g = geom(), [px, py] = pos(e);
+      const hit = draft.points.findIndex(([t, d]) => Math.hypot(g.x(t) - px, g.y(d) - py) < 18);
+      selPoint = hit; dragging = hit;
+      if (hit >= 0) cv.setPointerCapture(e.pointerId);
+      drawCurve(); showPoint();
+    };
+    cv.onpointermove = (e) => {
+      if (dragging < 0) return;
+      const g = geom(), [px, py] = pos(e);
+      const pts = draft.points;
+      // keep points in order: a point can't pass its neighbours
+      const lo = dragging > 0 ? pts[dragging - 1][0] + 1 : T_MIN;
+      const hi = dragging < pts.length - 1 ? pts[dragging + 1][0] - 1 : T_MAX;
+      pts[dragging] = [Math.round(Math.min(hi, Math.max(lo, g.t(px)))), Math.round(Math.min(100, Math.max(0, g.d(py))))];
+      drawCurve(); showPoint();
+    };
+    cv.onpointerup = cv.onpointercancel = () => { dragging = -1; };
+    $('#ptAdd').onclick = () => {
+      const pts = draft.points;
+      if (pts.length >= 12) return;
+      // add between the selected point and the next one (or the widest gap)
+      let i = selPoint;
+      if (i < 0 || i >= pts.length - 1) {
+        i = 0;
+        for (let j = 1; j < pts.length - 1; j++) if (pts[j + 1][0] - pts[j][0] > pts[i + 1][0] - pts[i][0]) i = j;
+      }
+      const [a, b] = [pts[i], pts[i + 1]];
+      if (!b || b[0] - a[0] < 2) return;
+      pts.splice(i + 1, 0, [Math.round((a[0] + b[0]) / 2), Math.round((a[1] + b[1]) / 2)]);
+      selPoint = i + 1; drawCurve(); showPoint();
+    };
+    $('#ptDel').onclick = () => {
+      if (selPoint < 0 || draft.points.length <= 2) return;
+      draft.points.splice(selPoint, 1); selPoint = -1; drawCurve(); showPoint();
+    };
+    $('#source').onchange = (e) => { draft.source = e.target.value; drawCurve(); };
+    new ResizeObserver(drawCurve).observe(cv);
+    drawCurve();
+  }
+
+  function showPoint() {
+    const p = draft.points[selPoint];
+    $('#ptEdit').textContent = p ? `Point ${selPoint + 1}: ${p[0]}°C → ${p[1]}%` : 'Drag points. Tap a point to select it.';
+  }
+
+  function drawCurve() {
+    const cv = $('#curve');
+    if (!cv || !draft || draft.type !== 'graph') return;
+    const g = geom(), dpr = devicePixelRatio;
+    cv.width = g.w * dpr; cv.height = g.h * dpr;
+    const ctx = cv.getContext('2d');
+    ctx.scale(dpr, dpr);
+    const css = getComputedStyle(document.documentElement);
+    const line = css.getPropertyValue('--muted'), dim = css.getPropertyValue('--muted'), accent = css.getPropertyValue('--sky');
+    ctx.font = '11px system-ui'; ctx.fillStyle = dim; ctx.strokeStyle = line; ctx.lineWidth = 1;
+    for (let d = 0; d <= 100; d += 20) {
+      ctx.beginPath(); ctx.moveTo(PAD.l, g.y(d)); ctx.lineTo(g.w - PAD.r, g.y(d)); ctx.stroke();
+      ctx.fillText(`${d}%`, 2, g.y(d) + 4);
+    }
+    for (let t = 30; t <= T_MAX; t += 10) {
+      ctx.beginPath(); ctx.moveTo(g.x(t), PAD.t); ctx.lineTo(g.x(t), g.h - PAD.b); ctx.stroke();
+      ctx.fillText(`${t}°`, g.x(t) - 9, g.h - 8);
+    }
+    // the curve, flat before the first and after the last point (that's how the agent reads it)
+    const pts = draft.points;
+    ctx.strokeStyle = accent; ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(g.x(T_MIN), g.y(pts[0][1]));
+    for (const [t, d] of pts) ctx.lineTo(g.x(t), g.y(d));
+    ctx.lineTo(g.x(T_MAX), g.y(pts.at(-1)[1]));
+    ctx.stroke();
+    pts.forEach(([t, d], i) => {
+      ctx.beginPath(); ctx.arc(g.x(t), g.y(d), i === selPoint ? 8 : 6, 0, 7);
+      ctx.fillStyle = i === selPoint ? accent : css.getPropertyValue('--card');
+      ctx.fill(); ctx.strokeStyle = accent; ctx.stroke();
+    });
+    // live temperature + where the curve puts it
+    const temp = state?.temps?.[draft.source];
+    if (temp != null) {
+      const tx = Math.min(T_MAX, Math.max(T_MIN, temp));
+      const duty = interp(pts, temp);
+      ctx.strokeStyle = '#ff7b72'; ctx.setLineDash([4, 4]); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(g.x(tx), PAD.t); ctx.lineTo(g.x(tx), g.h - PAD.b); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = '#ff7b72';
+      ctx.beginPath(); ctx.arc(g.x(tx), g.y(duty), 4, 0, 7); ctx.fill();
+      ctx.fillText(`${Math.round(temp)}°C → ${Math.round(duty)}%`, Math.min(g.x(tx) + 6, g.w - 90), PAD.t + 12);
+    }
+  }
+
+  function interp(pts, t) {
+    if (t <= pts[0][0]) return pts[0][1];
+    for (let i = 1; i < pts.length; i++) if (t <= pts[i][0]) {
+      const [t0, d0] = pts[i - 1], [t1, d1] = pts[i];
+      return d0 + ((d1 - d0) * (t - t0)) / (t1 - t0);
+    }
+    return pts.at(-1)[1];
+  }
+
+  return { open };
+})();

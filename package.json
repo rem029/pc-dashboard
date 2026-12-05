@@ -10,9 +10,15 @@
     "poc:fans": "node poc/fans.ts",
     "poc:terminal": "node poc/terminal.ts",
     "poc:core": "node poc/core.ts",
-    "poc:agent": "node poc/agent.ts"
+    "poc:agent": "node poc/agent.ts",
+    "dev:core": "node --env-file=$HOME/.config/pc-dashboard/dev.env apps/core/src/main.ts",
+    "dev:agent": "node --env-file=$HOME/.config/pc-dashboard/dev.env apps/agent/src/main.ts",
+    "dev": "scripts/dev.sh"
   },
   "dependencies": {
+    "@fontsource/inter": "^5.3.0",
+    "@fontsource/jetbrains-mono": "^5.3.0",
+    "@fontsource/space-grotesk": "^5.3.0",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
     "node-pty": "^1.1.0",

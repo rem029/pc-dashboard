@@ -20,3 +20,15 @@ Node 26 runs the `.ts` files directly (no build). `npm install` once.
 2. CoolerControl UI → fan2 + fan4 → set to unmanaged (only one controller at a time).
 3. `node poc/fans.ts --write 60`. Ctrl+C or time-up restores the original mode. After `kill -9`: `node poc/fans.ts --restore`.
 4. Afterwards: put fan2/fan4 back on the "Case fans (max CPU/GPU)" profile in CoolerControl.
+
+## Phase 2: make it work (`apps/`, 2026-12-05)
+One running app, messy on purpose (cleaned up in phase 3). Plain HTML/JS page, no build step.
+- `apps/agent/src/`: sensors, fans (CoolerControl-style profiles fixed/graph/mix + Standard/Smooth, assigned per fan; unassigned = untouched; config cached in `~/.config/pc-dashboard/agent-fans.json`; fail-safe restore), terminal (node-pty), actions (allow-list).
+- `apps/core/src/main.ts`: password login + session cookie, SQLite samples (24 h raw), history API, browser WebSocket (live samples + terminal relay), audit log.
+- `apps/core/public/`: separate `/login` page; Stats (tiles + charts, list/grid, 1 min live to 24 h history), Fans (fan list with profile picker, profile list, editor with draggable graph points + live temp marker), Terminal, Actions.
+
+Run: `npm run dev` (core + agent in tmux session `pcd`; `tmux attach -t pcd`, stop `tmux kill-session -t pcd`).
+Bootstrap config + secrets: `~/.config/pc-dashboard/dev.env` (mode 600: `CORE_PASSWORD`, `AGENT_TOKEN`, `ALLOW_ORIGIN`, `CORE_URL`).
+Remote (tailnet only): `tailscale serve --bg --https=8300 http://127.0.0.1:8300` → https://bazzite-desktop.tailbebe9d.ts.net:8300 (off: `tailscale serve --https=8300 off`).
+
+Tested 2026-12-05: login, live samples, history, actions, terminal relay (local + over the tailnet with wss), Origin check, REST command allow-list. Core ~93 MB / agent ~87 MB RSS, <0.5% CPU. **Fan curve mode not tested yet** (needs fan2/fan4 unmanaged in CoolerControl).

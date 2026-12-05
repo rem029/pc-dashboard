@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PC Dashboard</title>
+<script>document.documentElement.dataset.theme = localStorage.getItem('theme') ?? '';</script>
+<link rel="stylesheet" href="/vendor/xterm.css">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <span class="brand">PC Dash</span>
+  <select id="agent" aria-label="PC"></select>
+  <span id="status" class="chip off"><span class="dot"></span>connecting</span>
+  <span class="grow"></span>
+  <button id="theme" class="small" title="Theme: auto / dark / light">Auto</button>
+  <button id="logout" class="small">Log out</button>
+</header>
+<nav>
+  <button data-tab="stats" class="on">Stats</button>
+  <button data-tab="processes">Processes</button>
+  <button data-tab="fans">Fans</button>
+  <button data-tab="terminal">Terminal</button>
+  <button data-tab="actions">Actions</button>
+</nav>
+
+<main>
+  <section id="tab-stats">
+    <div class="grid" id="tiles"></div>
+    <div class="cols">
+      <div class="card">
+        <div class="card-h"><h2>Fans</h2><button id="fanCustom" class="small">Customize</button></div>
+        <div id="fanCards" class="list"></div>
+        <div id="fanCustomBox" class="custom" hidden></div>
+      </div>
+      <div class="card">
+        <div class="card-h"><h2>Top processes</h2><button class="small" data-goto="processes">Task manager →</button></div>
+        <div id="topProcs" class="list"></div>
+      </div>
+    </div>
+    <div class="row" style="margin-top:22px">
+      <h3 style="margin:0;flex:1">History</h3>
+      <select id="range" aria-label="History range">
+        <option value="1">Last minute (live)</option>
+        <option value="15">15 minutes</option>
+        <option value="60">1 hour</option>
+        <option value="360">6 hours</option>
+        <option value="1440">24 hours</option>
+      </select>
+      <span class="seg" id="view">
+        <button data-view="list">List</button><button data-view="grid">Grid</button>
+      </span>
+    </div>
+    <div id="charts"></div>
+  </section>
+
+  <section id="tab-processes" hidden>
+    <div class="row">
+      <input id="procSearch" type="search" placeholder="Search name or command" style="flex:1;min-width:180px">
+      <span class="seg" id="procMode">
+        <button data-mode="group">By app</button><button data-mode="flat">Every process</button>
+      </span>
+      <label class="row" style="margin:0"><input id="procMine" type="checkbox"> Mine only</label>
+    </div>
+    <p id="procInfo" class="dim"></p>
+    <div class="card table-wrap"><table id="procTable"></table></div>
+  </section>
+
+  <section id="tab-fans" hidden>
+    <p id="fanWarn" class="warn" hidden></p>
+    <div class="card">
+      <div class="card-h"><h2>Fans</h2></div>
+      <div id="fanList" class="list"></div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h2>Profiles</h2><button id="profNew" class="small primary">+ New profile</button></div>
+      <div id="profList" class="list"></div>
+    </div>
+    <div id="profEditor" class="card" hidden></div>
+  </section>
+
+  <section id="tab-terminal" hidden>
+    <div class="tabs" id="termTabs"></div>
+    <div id="terms"><div class="empty">No session. Press + New.</div></div>
+  </section>
+
+  <section id="tab-actions" hidden>
+    <div class="grid" id="actions"></div>
+    <pre id="actionOut" class="dim"></pre>
+  </section>
+</main>
+
+<script src="/vendor/xterm.js"></script>
+<script src="/vendor/fit.js"></script>
+<script src="/app.js"></script>
+<script src="/fans.js"></script>
+<script src="/processes.js"></script>
+<script src="/terminal.js"></script>
+</body>
+</html>
