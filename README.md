@@ -42,3 +42,6 @@ Same features, rebuilt as modules with typed contracts. Details and layout: `CLA
 
 ## Phase 4: services (2026-12-06)
 Task manager shows app names (ComfyUI, not "python") and "≈ N cores"; tabs show why a module can't run; terminal locks after idle minutes (password to unlock, shells keep running); activity log in Settings; PCs in Settings (own token per PC); typed REST replies (`apps/shared/api.ts`).
+
+## Phase 5: React UI (`apps/web/`, 2026-12-06)
+The plain-JS page was ported 1:1 to React + TypeScript (Vite, uPlot charts with hover values, xterm.js). `npm run build` makes `apps/web/dist`, which core serves; `npm run dev` also runs `vite build --watch`. Command results are typed in `apps/shared/commands.ts`, shared by agent and UI.

@@ -1,0 +1,497 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-05T23:10:13.099848+00:00",
+  "title": "Design System: PC Dash",
+  "extensions": {
+    "colorMeta": {
+      "ink-bg": {
+        "role": "neutral",
+        "displayName": "Ink Background",
+        "canonical": "#0e0f12",
+        "tonalRamp": [
+          "#23252a",
+          "#3d404a",
+          "#565b6b",
+          "#6e768d",
+          "#9095a6",
+          "#b1b4bf",
+          "#d1d3d9",
+          "#f1f2f3"
+        ]
+      },
+      "panel": {
+        "role": "neutral",
+        "displayName": "Panel",
+        "canonical": "#17191e",
+        "tonalRamp": [
+          "#23252a",
+          "#3c404a",
+          "#555c6c",
+          "#6d778e",
+          "#8f96a7",
+          "#b0b5bf",
+          "#d1d3d9",
+          "#f1f2f3"
+        ]
+      },
+      "panel-inset": {
+        "role": "neutral",
+        "displayName": "Panel Inset",
+        "canonical": "#22252b",
+        "tonalRamp": [
+          "#232529",
+          "#3d414a",
+          "#565d6b",
+          "#6f798c",
+          "#9097a5",
+          "#b1b6bf",
+          "#d2d4d9",
+          "#f1f2f3"
+        ]
+      },
+      "bone": {
+        "role": "neutral",
+        "displayName": "Bone",
+        "canonical": "#e8e6e1",
+        "tonalRamp": [
+          "#2a2823",
+          "#4a463c",
+          "#6c6555",
+          "#8e856d",
+          "#a7a08f",
+          "#bfbbb0",
+          "#d9d7d1",
+          "#f3f3f1"
+        ]
+      },
+      "stone": {
+        "role": "neutral",
+        "displayName": "Stone",
+        "canonical": "#a3a19a",
+        "tonalRamp": [
+          "#272725",
+          "#464541",
+          "#65635d",
+          "#848178",
+          "#9f9d97",
+          "#bbb9b5",
+          "#d6d6d4",
+          "#f3f2f2"
+        ]
+      },
+      "signal-sky": {
+        "role": "primary",
+        "displayName": "Signal Sky",
+        "canonical": "#a5e1ff",
+        "tonalRamp": [
+          "#0c2f40",
+          "#0e5578",
+          "#0b7db7",
+          "#01a7fb",
+          "#40b9f5",
+          "#7fcbf1",
+          "#b8dff2",
+          "#ebf5fa"
+        ]
+      },
+      "link-blue": {
+        "role": "secondary",
+        "displayName": "Link Blue",
+        "canonical": "#1cb0fc",
+        "tonalRamp": [
+          "#0d2e40",
+          "#105477",
+          "#0d7bb4",
+          "#04a5f7",
+          "#43b7f3",
+          "#81caef",
+          "#b9def2",
+          "#ebf5fa"
+        ]
+      },
+      "caution-straw": {
+        "role": "tertiary",
+        "displayName": "Caution Straw",
+        "canonical": "#dcd894",
+        "tonalRamp": [
+          "#343219",
+          "#5e5b28",
+          "#8c8735",
+          "#bdb63e",
+          "#c9c46d",
+          "#d5d29b",
+          "#e4e2c6",
+          "#f6f6ee"
+        ]
+      },
+      "lilac": {
+        "role": "secondary",
+        "displayName": "Lilac",
+        "canonical": "#d4a8ec",
+        "tonalRamp": [
+          "#2b1537",
+          "#4d2165",
+          "#712998",
+          "#952ece",
+          "#ac61d5",
+          "#c393dc",
+          "#dbc2e8",
+          "#f4edf7"
+        ]
+      },
+      "alarm-coral": {
+        "role": "tertiary",
+        "displayName": "Alarm Coral",
+        "canonical": "#ff7a7a",
+        "tonalRamp": [
+          "#400c0c",
+          "#780e0e",
+          "#b70b0b",
+          "#fb0101",
+          "#f54040",
+          "#f17f7f",
+          "#f2b8b8",
+          "#faebeb"
+        ]
+      },
+      "ok-mint": {
+        "role": "tertiary",
+        "displayName": "OK Mint",
+        "canonical": "#9be59b",
+        "tonalRamp": [
+          "#173617",
+          "#246324",
+          "#2e932e",
+          "#34c734",
+          "#66d066",
+          "#97d997",
+          "#c4e6c4",
+          "#eef7ee"
+        ]
+      },
+      "paper-bg": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "canonical": "#fff4e0",
+        "tonalRamp": [
+          "#402e0c",
+          "#78530e",
+          "#b7790b",
+          "#fba201",
+          "#f5b540",
+          "#f1c87f",
+          "#f2deb8",
+          "#faf4eb"
+        ]
+      },
+      "paper-panel": {
+        "role": "neutral",
+        "displayName": "Paper Panel",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#262626",
+          "#434343",
+          "#616161",
+          "#7e7e7e",
+          "#9b9b9b",
+          "#b8b8b8",
+          "#d5d5d5",
+          "#f2f2f2"
+        ]
+      },
+      "paper-inset": {
+        "role": "neutral",
+        "displayName": "Paper Inset",
+        "canonical": "#fff9ee",
+        "tonalRamp": [
+          "#402e0c",
+          "#78530e",
+          "#b77a0b",
+          "#fba201",
+          "#f5b540",
+          "#f1c97f",
+          "#f2deb8",
+          "#faf4eb"
+        ]
+      },
+      "print-ink": {
+        "role": "neutral",
+        "displayName": "Print Ink",
+        "canonical": "#111111",
+        "tonalRamp": [
+          "#262626",
+          "#434343",
+          "#616161",
+          "#7e7e7e",
+          "#9b9b9b",
+          "#b8b8b8",
+          "#d5d5d5",
+          "#f2f2f2"
+        ]
+      },
+      "print-muted": {
+        "role": "neutral",
+        "displayName": "Print Muted",
+        "canonical": "#5d5a52",
+        "tonalRamp": [
+          "#282725",
+          "#474540",
+          "#66635b",
+          "#868176",
+          "#a19d95",
+          "#bcbab4",
+          "#d7d6d3",
+          "#f3f2f2"
+        ]
+      },
+      "paper-sky": {
+        "role": "primary",
+        "displayName": "Paper Sky",
+        "canonical": "#8fd3ff",
+        "tonalRamp": [
+          "#0c2c40",
+          "#0e4f78",
+          "#0b73b7",
+          "#0198fb",
+          "#40aef5",
+          "#7fc4f1",
+          "#b8dbf2",
+          "#ebf4fa"
+        ]
+      },
+      "paper-yellow": {
+        "role": "tertiary",
+        "displayName": "Paper Yellow",
+        "canonical": "#ffd84d",
+        "tonalRamp": [
+          "#40350c",
+          "#78610e",
+          "#b7910b",
+          "#fbc401",
+          "#f5ce40",
+          "#f1d87f",
+          "#f2e6b8",
+          "#faf7eb"
+        ]
+      },
+      "paper-lilac": {
+        "role": "secondary",
+        "displayName": "Paper Lilac",
+        "canonical": "#c9a0ff",
+        "tonalRamp": [
+          "#230c40",
+          "#3c0e78",
+          "#550bb7",
+          "#6d01fb",
+          "#8e40f5",
+          "#b07ff1",
+          "#d1b8f2",
+          "#f1ebfa"
+        ]
+      },
+      "paper-red": {
+        "role": "tertiary",
+        "displayName": "Paper Red",
+        "canonical": "#ff6464",
+        "tonalRamp": [
+          "#400c0c",
+          "#780e0e",
+          "#b70b0b",
+          "#fb0101",
+          "#f54040",
+          "#f17f7f",
+          "#f2b8b8",
+          "#faebeb"
+        ]
+      },
+      "paper-green": {
+        "role": "tertiary",
+        "displayName": "Paper Green",
+        "canonical": "#6fdc8c",
+        "tonalRamp": [
+          "#16361f",
+          "#236434",
+          "#2c9548",
+          "#32ca5a",
+          "#64d281",
+          "#95dba8",
+          "#c3e7cd",
+          "#eef7f0"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Readout",
+        "purpose": "Big live value on a stat tile."
+      },
+      "headline": {
+        "displayName": "Card title",
+        "purpose": "Caps card headings."
+      },
+      "title": {
+        "displayName": "Brand",
+        "purpose": "PC Dash brand block."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Prose, rows, tables."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Chips, badges, captions, table headers."
+      },
+      "mono": {
+        "displayName": "Instrument digits",
+        "purpose": "Every live number and commands."
+      }
+    },
+    "shadows": [
+      {
+        "name": "panel",
+        "value": "4px 4px 0 var(--shadow)",
+        "purpose": "Cards and terminal frame (5px in light)."
+      },
+      {
+        "name": "key",
+        "value": "4px 4px 0 var(--shadow)",
+        "purpose": "Buttons at rest (3px on small)."
+      },
+      {
+        "name": "key-pressed",
+        "value": "0 0 0 var(--shadow)",
+        "purpose": "Active: translate(4px,4px), pushed flat."
+      },
+      {
+        "name": "banner",
+        "value": "4px 4px 0 var(--border)",
+        "purpose": "Warning banner, brand block."
+      }
+    ],
+    "motion": [
+      {
+        "name": "key-press",
+        "value": "transform .08s, box-shadow .08s",
+        "purpose": "Button hover lift and press."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "phone",
+        "value": "520px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "Default key: panel fill, hard shadow, presses flat.",
+      "html": "<button class=\"ds-btn\">Customize</button>",
+      "css": ".ds-btn{font:700 15px 'Space Grotesk',system-ui,sans-serif;letter-spacing:.02em;color:var(--fg,#e8e6e1);background:var(--card,#17191e);border:2px solid var(--border,#e8e6e1);border-radius:6px;padding:8px 14px;box-shadow:4px 4px 0 var(--shadow,#a5e1ff);cursor:pointer;transition:transform .08s,box-shadow .08s}.ds-btn:hover{transform:translate(-1px,-1px);box-shadow:5px 5px 0 var(--shadow,#a5e1ff)}.ds-btn:active{transform:translate(4px,4px);box-shadow:0 0 0 var(--shadow,#a5e1ff)}.ds-btn:focus-visible{outline:3px solid var(--yellow,#dcd894);outline-offset:2px}"
+    },
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Save, create, the selected tab.",
+      "html": "<button class=\"ds-btn ds-btn-primary\">Save</button>",
+      "css": ".ds-btn{font:700 15px 'Space Grotesk',system-ui,sans-serif;letter-spacing:.02em;color:var(--fg,#e8e6e1);background:var(--card,#17191e);border:2px solid var(--border,#e8e6e1);border-radius:6px;padding:8px 14px;box-shadow:4px 4px 0 var(--shadow,#a5e1ff);cursor:pointer;transition:transform .08s,box-shadow .08s}.ds-btn:hover{transform:translate(-1px,-1px);box-shadow:5px 5px 0 var(--shadow,#a5e1ff)}.ds-btn:active{transform:translate(4px,4px);box-shadow:0 0 0 var(--shadow,#a5e1ff)}.ds-btn:focus-visible{outline:3px solid var(--yellow,#dcd894);outline-offset:2px}.ds-btn-primary{background:var(--sky,#a5e1ff);color:var(--on-accent,#0e0f12)}"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "End, Delete, Reboot: always asks first.",
+      "html": "<button class=\"ds-btn ds-btn-danger\">End</button>",
+      "css": ".ds-btn{font:700 15px 'Space Grotesk',system-ui,sans-serif;letter-spacing:.02em;color:var(--fg,#e8e6e1);background:var(--card,#17191e);border:2px solid var(--border,#e8e6e1);border-radius:6px;padding:8px 14px;box-shadow:4px 4px 0 var(--shadow,#a5e1ff);cursor:pointer;transition:transform .08s,box-shadow .08s}.ds-btn:hover{transform:translate(-1px,-1px);box-shadow:5px 5px 0 var(--shadow,#a5e1ff)}.ds-btn:active{transform:translate(4px,4px);box-shadow:0 0 0 var(--shadow,#a5e1ff)}.ds-btn:focus-visible{outline:3px solid var(--yellow,#dcd894);outline-offset:2px}.ds-btn-danger{background:var(--red,#ff7a7a);color:#111}"
+    },
+    {
+      "name": "Status Chip",
+      "kind": "chip",
+      "refersTo": "chip-cool",
+      "description": "Cool / Warm / Hot status light.",
+      "html": "<span class=\"ds-chip\">60°C · Cool</span> <span class=\"ds-chip ds-warm\">78°C · Warm</span> <span class=\"ds-chip ds-hot\">92°C · Hot</span>",
+      "css": ".ds-chip{display:inline-flex;align-items:center;gap:6px;font:700 11px/1 'Space Grotesk',sans-serif;letter-spacing:.08em;text-transform:uppercase;border:2px solid var(--border,#e8e6e1);border-radius:999px;padding:4px 9px;background:var(--sky,#a5e1ff);color:#111}.ds-warm{background:var(--yellow,#dcd894)}.ds-hot{background:var(--red,#ff7a7a)}"
+    },
+    {
+      "name": "Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Panel with caps title and hard shadow.",
+      "html": "<div class=\"ds-card\"><h2>Fans</h2><p>Chassis fans · 1551 rpm</p></div>",
+      "css": ".ds-card{background:var(--card,#17191e);color:var(--fg,#e8e6e1);border:2px solid var(--border,#e8e6e1);border-radius:6px;box-shadow:4px 4px 0 var(--shadow,#a5e1ff);padding:14px;font:15px/1.45 Inter,system-ui,sans-serif}.ds-card h2{margin:0 0 10px;font:700 15px 'Space Grotesk',sans-serif;letter-spacing:.06em;text-transform:uppercase}"
+    },
+    {
+      "name": "Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Text and number fields, straw focus ring.",
+      "html": "<input class=\"ds-input\" placeholder=\"Search name or command\">",
+      "css": ".ds-input{font:15px Inter,system-ui,sans-serif;color:var(--fg,#e8e6e1);background:var(--card,#17191e);border:2px solid var(--border,#e8e6e1);border-radius:6px;padding:8px 14px}.ds-input:focus{outline:3px solid var(--yellow,#dcd894);outline-offset:2px}"
+    },
+    {
+      "name": "Navigation",
+      "kind": "nav",
+      "refersTo": "button",
+      "description": "Page tabs as caps keys; current page is sky.",
+      "html": "<nav class=\"ds-nav\"><button class=\"ds-on\">Stats</button><button>Fans</button><button>Terminal</button></nav>",
+      "css": ".ds-nav{display:flex;gap:10px}.ds-nav button{font:700 15px 'Space Grotesk',sans-serif;text-transform:uppercase;color:var(--fg,#e8e6e1);background:var(--card,#17191e);border:2px solid var(--border,#e8e6e1);border-radius:6px;padding:8px 14px;box-shadow:4px 4px 0 var(--shadow,#a5e1ff);cursor:pointer}.ds-nav button:hover{transform:translate(-1px,-1px)}.ds-nav button:focus-visible{outline:3px solid var(--yellow,#dcd894);outline-offset:2px}.ds-nav .ds-on{background:var(--sky,#a5e1ff);color:var(--on-accent,#0e0f12)}"
+    },
+    {
+      "name": "Readout Tile",
+      "kind": "custom",
+      "refersTo": "card",
+      "description": "Caption + status chip, big mono readout, pill bar.",
+      "html": "<div class=\"ds-tile\"><div class=\"ds-top\"><span>Processor</span><span class=\"ds-tchip\">60°C · Cool</span></div><div class=\"ds-v\">49<small>% busy</small></div><div class=\"ds-bar\"><i style=\"width:49%\"></i></div></div>",
+      "css": ".ds-tile{background:var(--card,#17191e);color:var(--fg,#e8e6e1);border:2px solid var(--border,#e8e6e1);border-radius:6px;box-shadow:4px 4px 0 var(--shadow,#a5e1ff);padding:14px;width:230px}.ds-top{display:flex;justify-content:space-between;align-items:center;font:700 12px 'Space Grotesk',sans-serif;letter-spacing:.1em;text-transform:uppercase}.ds-tchip{font-size:11px;border:2px solid var(--border,#e8e6e1);border-radius:999px;padding:4px 9px;background:var(--sky,#a5e1ff);color:#111}.ds-v{font:700 34px/1.1 'JetBrains Mono',monospace;margin:8px 0 4px}.ds-v small{font-size:15px;font-weight:400;color:var(--muted,#a3a19a)}.ds-bar{height:12px;border:2px solid var(--border,#e8e6e1);border-radius:999px;background:var(--card2,#22252b);overflow:hidden}.ds-bar i{display:block;height:100%;background:var(--sky,#a5e1ff)}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Control Panel",
+    "overview": "PC Dash looks like a sturdy hardware control panel for your own machine: labelled readouts in a monospace face, chunky keys that physically press in, and status lights that say Cool, Warm or Hot. It is neubrutalism taken from the owner's portfolio (dark) and goodr.com (light): solid outlines, hard offset shadows, flat bold fills, caps headings, no gradients and no blur.\n\nThe tone is bold but calm. Everything has a thick outline and a confident shape, but color is spent on meaning: a status, a selected control, a warning. A screen of healthy readings is mostly ink and bone with sky-blue accents, so the one coral chip that turns Hot is impossible to miss, including on an always-on screen or a handheld at arm's length.\n\nLight mode is the same panel printed on warm paper: black ink lines, thicker borders (3px) and deeper shadows (5px), brighter fills.",
+    "keyCharacteristics": [
+      "Solid 2px outlines (3px in light), 6px corners, pills for chips and bars.",
+      "Hard offset shadows with no blur, meaning \"this is a panel\" or \"you can press this\".",
+      "Numbers always in JetBrains Mono with tabular figures; headings and labels in Space Grotesk caps.",
+      "Status colors are a fixed vocabulary: sky = cool/normal, straw = warm, coral = hot/danger, mint = OK/spinning.",
+      "Mobile-first, flowing grids; dense but never cramped."
+    ],
+    "rules": [
+      {
+        "name": "The Status Vocabulary Rule",
+        "body": "Sky, straw, coral and mint mean cool, warm, hot and OK everywhere. Never use them as decoration, and never invent a fifth status color.",
+        "section": "colors"
+      },
+      {
+        "name": "The Dark-Text-On-Fill Rule",
+        "body": "Text on any bright fill (chips, primary and danger buttons, warning banners) is near-black (print-ink) in both themes.",
+        "section": "colors"
+      },
+      {
+        "name": "The Instrument Digits Rule",
+        "body": "Any number that changes live is set in JetBrains Mono with tabular figures, so readouts don't jitter as values tick.",
+        "section": "typography"
+      },
+      {
+        "name": "The Pressable Shadow Rule",
+        "body": "A hard shadow means \"this is a panel\" or \"you can press this\". Rows, chips, inputs and segmented buttons have no shadow. Pressing a key pushes it flat.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do keep outlines solid and one weight per theme (2px dark, 3px light).",
+      "Do use hard offset shadows only on cards, banners and buttons, with zero blur.",
+      "Do set live numbers in JetBrains Mono with tabular figures.",
+      "Do spend color on status and selection; leave healthy screens mostly ink, bone and sky.",
+      "Do put dark text on every bright fill."
+    ],
+    "donts": [
+      "Don't use gradients, blur, glassmorphism or soft drop shadows.",
+      "Don't use the status colors (sky, straw, coral, mint) as decoration.",
+      "Don't add shadows to rows, chips, inputs or segmented controls.",
+      "Don't theme the terminal: it stays ink with bone text in both modes."
+    ]
+  }
+}

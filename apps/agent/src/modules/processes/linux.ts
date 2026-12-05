@@ -2,13 +2,13 @@
 // (like Windows Task Manager), measured between two calls. Only our own processes can be ended.
 import { readFileSync, readdirSync } from 'node:fs';
 import { cpus, userInfo } from 'node:os';
+import type { Proc, ProcessList } from '../../../../shared/commands.ts';
 
 const CLK_TCK = 100; // jiffies per second on Linux x86
 const NCPU = cpus().length;
 const MY_UID = userInfo().uid;
 let prev: { at: number; ticks: Map<number, number> } | null = null;
 
-type Proc = { pid: number; name: string; app: string; cmd: string; user: string; cpu: number; memMb: number; threads: number; mine: boolean; protected: boolean };
 
 function readProc(pid: number) {
   try {
@@ -56,7 +56,7 @@ const isProtected = (name: string, cmd: string) => PROTECTED.has(name) || /apps\
 
 const users = new Map<number, string>([[0, 'root'], [MY_UID, userInfo().username]]);
 
-export function listProcesses() {
+export function listProcesses(): ProcessList {
   const now = performance.now();
   const ticks = new Map<number, number>();
   const out: Proc[] = [];

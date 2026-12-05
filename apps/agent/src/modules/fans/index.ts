@@ -14,6 +14,7 @@ import type { Section, Values } from '../../../../shared/settings.ts';
 import { defaults } from '../../../../shared/settings.ts';
 import type { AgentModule } from '../types.ts';
 import { sensorLabels } from '../sensors/index.ts';
+import type { FansState, FanState, FanHeaderState } from '../../../../shared/commands.ts';
 import { validateConfig, profileDuty, floorOf, toFanPct, smoothStep, type FanConfig, type Limits } from './engine.ts';
 import { HEADERS, header, readPwm, readRpm, writePwm, writable, accessCommand, gpuFanReason, READ_ONLY } from './headers-linux.ts';
 import { takeOver, giveBack, giveBackAll } from './failsafe.ts';
@@ -92,9 +93,9 @@ function tick(s: Sample) {
 }
 
 // ---------- state for the UI ----------
-function state() {
+function state(): FansState {
   const t = temps(lastSample);
-  const fans = HEADERS.map((h) => {
+  const fans = HEADERS.map((h): FanHeaderState => {
     const opts = config.fans[h.id];
     const canWrite = writable(h);
     let rpm: number | null = null, pwm: number | null = null;
@@ -108,14 +109,14 @@ function state() {
     };
   });
   const gpuReason = gpuFanReason();
-  const all = gpuReason
+  const all: FanState[] = gpuReason
     ? [...fans, { id: 'gpu', label: 'GPU fan', header: 'graphics card', controllable: false, profile: null, rpm: lastSample?.fans.gpu ?? null, duty: null, reason: gpuReason }]
     : fans;
   const outputs = Object.fromEntries(Object.keys(config.profiles).map((id) => [id, profileDuty(config, id, t)]));
   const calibrating = job && { fan: job.fan, kind: job.kind, step: job.step, pct: job.pct, rpm: job.rpm };
   return {
     available: available(), readOnly: READ_ONLY, fans: all, config, temps: t, outputs, sources: sources(),
-    hardFloor: settings.hardFloor, pumpFloor: settings.pumpFloor, calibrating, calError: jobError,
+    hardFloor: settings.hardFloor as number, pumpFloor: settings.pumpFloor as number, calibrating, calError: jobError,
   };
 }
 

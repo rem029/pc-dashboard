@@ -1,0 +1,261 @@
+// Stats page: tiles (CPU, GPU, memory, power, drives), fans, top processes, history charts.
+import { useEffect, useMemo, useState } from 'react';
+import type { Sample } from '../../../shared/protocol.ts';
+import type { HistoryReply } from '../../../shared/api.ts';
+import { api, cmd, errorText } from '../api.ts';
+import { useApp } from '../state.tsx';
+import { LIMITS, ghz, n0, n1, usageLevel } from '../format.ts';
+import { Bar, Card, Err, Kv, Seg, TempChip } from '../ui.tsx';
+import { ask } from '../dialog.tsx';
+import { LineChart } from '../LineChart.tsx';
+import { setView, useView } from '../prefs.ts';
+import { coresHint, groupProcs, withAppNames } from './procs.ts';
+import type { Page } from '../App.tsx';
+
+export function Stats({ go }: { go: (p: Page) => void }) {
+  const { sample, sampleAt, stale, connected, agentId } = useApp();
+  const since = new Date(sampleAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  return (
+    <section>
+      {sample && stale && (
+        <p className="warn stale-note" role="status">
+          No live data {connected ? `from ${agentId}` : '(this page lost its connection)'} since {since}. The values below are old.
+        </p>
+      )}
+      <div className={stale ? 'stale' : ''}>
+        {sample ? <Tiles s={sample} /> : <p className="dim">Waiting for the first reading…</p>}
+      </div>
+      <div className="cols">
+        <div className={stale ? 'stale' : ''}><FansCard /></div>
+        <Card title="Top processes" right={<button className="small" onClick={() => go('processes')}>Task manager →</button>}>
+          <TopProcs />
+        </Card>
+      </div>
+      <History />
+    </section>
+  );
+}
+
+// ---------- tiles ----------
+const maxSeen: Record<string, number> = {}; // highest value seen this session, for bars without a known maximum
+const seen = (key: string, v: number | null | undefined, floor: number) => (maxSeen[key] = Math.max(maxSeen[key] ?? 0, v ?? 0, floor));
+
+function Tiles({ s }: { s: Sample }) {
+  const { driveLabel, driveModel, driveLabels } = useApp();
+  const g = s.gpu, m = s.mem;
+  const memPct = m.totalGb ? (m.usedGb / m.totalGb) * 100 : 0;
+  const vramPct = g?.vramTotalGb ? ((g.vramUsedGb ?? 0) / g.vramTotalGb) * 100 : 0;
+  const cpuW = s.cpu.watts ?? 0, gpuW = g?.watts ?? 0;
+  const memChip = memPct >= 90 ? 'hot' : memPct >= 75 ? 'warm' : 'ok';
+  return (
+    <div className="grid">
+      <div className="card tile">
+        <div className="top"><span className="k">Processor</span><TempChip v={s.cpu.temp} lim={LIMITS.cpu} /></div>
+        <div className="v">{n0(s.cpu.usage)}<small>% busy</small></div>
+        <Bar pct={s.cpu.usage} cls={usageLevel(s.cpu.usage)} />
+        <Kv rows={[['Temperature', `${n0(s.cpu.temp)} °C`], ['Fastest core', `${ghz(s.cpu.mhz)} GHz`], ['Power', `${n0(s.cpu.watts)} W`]]} />
+      </div>
+      {g && (
+        <div className="card tile">
+          <div className="top"><span className="k">Graphics</span><TempChip v={g.junction} lim={LIMITS.gpuJunction} /></div>
+          <div className="v">{n0(g.usage)}<small>% busy</small></div>
+          <Bar pct={g.usage} cls={usageLevel(g.usage)} />
+          <Kv rows={[['Hotspot', `${n0(g.junction)} °C`], ['Edge', `${n0(g.edge)} °C`], ['Clock', `${ghz(g.mhz)} GHz`], ['Power', `${n0(g.watts)} W`]]} />
+        </div>
+      )}
+      <div className="card tile">
+        <div className="top"><span className="k">Memory</span><span className={`chip ${memChip}`}>{n0(memPct)}% used</span></div>
+        <div className="v">{n1(m.usedGb)}<small>/ {n0(m.totalGb)} GB</small></div>
+        <Bar pct={memPct} cls={usageLevel(memPct)} />
+        <Kv rows={[['Free', `${n1(m.totalGb - m.usedGb)} GB`], ...(g ? [['Video memory', `${n1(g.vramUsedGb)} / ${n0(g.vramTotalGb)} GB`] as [string, string]] : [])]} />
+        {g && <div className="barline" style={{ marginTop: 6 }}><span>VRAM</span><Bar pct={vramPct} cls="lilac" /><span className="num">{n0(vramPct)}%</span></div>}
+      </div>
+      <div className="card tile">
+        <div className="top"><span className="k">Power draw</span><span className="chip cool">{g ? 'CPU + GPU' : 'CPU'}</span></div>
+        <div className="v">{n0(cpuW + gpuW)}<small>W</small></div>
+        <div className="barline"><span>CPU</span><Bar pct={(cpuW / seen('cpuW', cpuW, 65)) * 100} /><span className="num">{n0(s.cpu.watts)} W</span></div>
+        {g && <div className="barline"><span>GPU</span><Bar pct={(gpuW / seen('gpuW', gpuW, 100)) * 100} cls="lilac" /><span className="num">{n0(g.watts)} W</span></div>}
+        <p className="hint">Chip power only, not the whole PC at the wall. Bars: share of the highest seen.</p>
+      </div>
+      <div className="card tile">
+        <div className="top"><span className="k">Storage temps</span></div>
+        <div className="list" style={{ marginTop: 8 }}>
+          {Object.entries(s.nvme).map(([k, t]) => (
+            <div className="drive" key={k}>
+              <span>{driveLabel(k)}<small>{driveLabels[k] ? driveModel(k) : ''}</small></span>
+              <TempChip v={t} lim={LIMITS.nvme} />
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ---------- fans (which are shown + their names: ui.fans in core) ----------
+function FansCard() {
+  const { sample, fanPrefs, fanLabel, fanHeader } = useApp();
+  const [custom, setCustom] = useState(false);
+  const fans = sample?.fans ?? {}, managed = sample?.fanCtl ?? {};
+  const ids = Object.keys(fans);
+  const shown = fanPrefs.shown ? ids.filter((id) => fanPrefs.shown!.includes(id)) : ids.filter((id) => id === 'gpu' || (fans[id] ?? 0) > 0);
+
+  return (
+    <Card title="Fans" right={<button className="small" onClick={() => setCustom(!custom)}>Customize</button>}>
+      <div className="list">
+        {shown.map((id) => {
+          const rpm = fans[id];
+          const top = seen(`fan:${id}`, rpm, 1500);
+          const hint = rpm ? '' : id === 'gpu' ? 'Normal: the GPU fans stop when the card is cool.' : 'Nothing plugged in, or the fan is off.';
+          return (
+            <div className="item" key={id}>
+              <div className="name">{fanLabel(id)}<small>{fanHeader(id)}</small></div>
+              <Bar pct={((rpm ?? 0) / top) * 100} cls="lilac" />
+              <span className="num">{n0(rpm)} <small className="dim">rpm</small></span>
+              {rpm ? (managed[id] != null ? <span className="chip cool">App · {managed[id]}%</span> : <span className="chip ok">Spinning</span>)
+                : <span className="chip off">{id === 'gpu' ? 'Idle stop' : 'Stopped'}</span>}
+              {hint && <div className="note">{hint}</div>}
+            </div>
+          );
+        })}
+        {!shown.length && <p className="dim">No fans selected. Press Customize.</p>}
+      </div>
+      {custom && <FanCustomize ids={ids} shown={shown} fans={fans} close={() => setCustom(false)} />}
+    </Card>
+  );
+}
+
+function FanCustomize({ ids, shown, fans, close }: { ids: string[]; shown: string[]; fans: Record<string, number | null>; close: () => void }) {
+  const { setFanPrefs, fanLabel } = useApp();
+  const [on, setOn] = useState<string[]>(shown);
+  const [names, setNames] = useState<Record<string, string>>(Object.fromEntries(ids.map((id) => [id, fanLabel(id)])));
+  const [err, setErr] = useState('');
+  const save = async () => {
+    const labels = Object.fromEntries(Object.entries(names).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v));
+    try { await setFanPrefs({ shown: on, labels }); close(); } catch (e) { setErr(`Not saved: ${errorText(e)}`); }
+  };
+  const reset = async () => {
+    if (!(await ask({ title: 'Reset the fan list?', body: 'Your fan names are removed and the card shows every spinning fan again, on all devices.', ok: 'Reset', danger: true }))) return;
+    try { await setFanPrefs({ shown: null, labels: {} }); close(); } catch (e) { setErr(`Not reset: ${errorText(e)}`); }
+  };
+  return (
+    <div className="custom">
+      <p className="hint" style={{ margin: 0 }}>Tick the fans to show and give them a name. A fan at 0 rpm is usually an empty header.</p>
+      {ids.map((id) => (
+        <label key={id}>
+          <input type="checkbox" checked={on.includes(id)} onChange={(e) => setOn(e.target.checked ? [...on, id] : on.filter((x) => x !== id))} />
+          <input type="text" maxLength={30} value={names[id] ?? ''} onChange={(e) => setNames({ ...names, [id]: e.target.value })} />
+          <span className="num">{n0(fans[id])} rpm</span>
+        </label>
+      ))}
+      <Err msg={err} />
+      <div className="row"><button className="primary small" onClick={save}>Save</button><button className="small" onClick={close}>Cancel</button><button className="small" style={{ marginLeft: 'auto' }} onClick={reset}>Reset</button></div>
+    </div>
+  );
+}
+
+// ---------- top processes (refreshed every 3 s) ----------
+function TopProcs() {
+  const { agentId } = useApp();
+  const [rows, setRows] = useState<ReturnType<typeof groupProcs>>([]);
+  const [ncpu, setNcpu] = useState(1);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    if (!agentId) return;
+    let alive = true;
+    const load = async () => {
+      try {
+        const r = await cmd(agentId, 'processes.list');
+        if (!alive) return;
+        setNcpu(r.ncpu);
+        setRows(groupProcs(withAppNames(r.processes)).sort((a, b) => b.cpu - a.cpu || b.memMb - a.memMb).slice(0, 6));
+        setErr('');
+      } catch (e) { if (alive) setErr(errorText(e)); }
+    };
+    load();
+    const t = setInterval(load, 3000);
+    return () => { alive = false; clearInterval(t); };
+  }, [agentId]);
+  if (err) return <p className="err">{err}</p>;
+  return (
+    <div className="list">
+      {rows.map((p) => (
+        <div className="item" key={p.name}>
+          <div className="name">{p.name}<small>{p.count > 1 && `${p.count} processes · `}{p.memMb >= 1024 ? `${n1(p.memMb / 1024)} GB` : `${p.memMb} MB`} memory</small></div>
+          <Bar pct={p.cpu} cls={usageLevel(p.cpu)} />
+          <span className="num">{n1(p.cpu)}%{coresHint(p.cpu, ncpu)}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ---------- history charts ----------
+const CHARTS: { k: string; unit: string; get: (s: Sample) => number | null | undefined; max: number | null; color: string }[] = [
+  { k: 'CPU busy', unit: '%', get: (s) => s.cpu.usage, max: 100, color: '--sky' },
+  { k: 'GPU busy', unit: '%', get: (s) => s.gpu?.usage, max: 100, color: '--lilac' },
+  { k: 'CPU temperature', unit: '°C', get: (s) => s.cpu.temp, max: 100, color: '--yellow' },
+  { k: 'GPU hotspot', unit: '°C', get: (s) => s.gpu?.junction, max: 110, color: '--red' },
+  { k: 'Power (CPU + GPU)', unit: 'W', get: (s) => (s.cpu.watts ?? 0) + (s.gpu?.watts ?? 0), max: null, color: '--blue' },
+  { k: 'Memory used', unit: 'GB', get: (s) => s.mem?.usedGb, max: null, color: '--green' },
+];
+const RANGES: [string, string, string][] = [ // minutes, option text, "from" label under the chart
+  ['1', 'Last minute (live)', '1 min ago'], ['15', '15 minutes', '15 min ago'], ['60', '1 hour', '1 h ago'],
+  ['360', '6 hours', '6 h ago'], ['1440', '24 hours', '24 h ago'],
+];
+
+function History() {
+  const { agentId, live } = useApp();
+  const view = useView();
+  const [range, setRange] = useState('1');
+  const [hist, setHist] = useState<Sample[] | null>(null);
+
+  useEffect(() => {
+    setHist(null);
+    if (range === '1' || !agentId) return;
+    let alive = true;
+    const load = () => api<HistoryReply>(`/api/history?agent=${encodeURIComponent(agentId)}&minutes=${range}`)
+      .then((h) => { if (alive) setHist(h); }).catch(() => {});
+    load();
+    const t = setInterval(load, 30_000);
+    return () => { alive = false; clearInterval(t); };
+  }, [range, agentId]);
+
+  const samples = range === '1' ? live : hist ?? [];
+  const xs = useMemo(() => samples.map((s) => s.ts / 1000), [samples]);
+  const from = RANGES.find((r) => r[0] === range)![2];
+
+  return (
+    <>
+      <div className="row" style={{ marginTop: 22 }}>
+        <h3 style={{ margin: 0, flex: 1 }}>History</h3>
+        <select aria-label="History range" value={range} onChange={(e) => setRange(e.target.value)}>
+          {RANGES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+        </select>
+        <Seg value={view} options={[['list', 'List'], ['grid', 'Grid']]} onChange={setView} />
+      </div>
+      <div id="charts" className={view === 'grid' ? 'grid' : ''}>
+        {CHARTS.map((c) => <StatChart key={c.k} c={c} samples={samples} xs={xs} from={from} height={view === 'grid' ? 130 : 110} />)}
+      </div>
+    </>
+  );
+}
+
+function StatChart({ c, samples, xs, from, height }: { c: (typeof CHARTS)[number]; samples: Sample[]; xs: number[]; from: string; height: number }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const ys = useMemo(() => samples.map((s) => { const v = c.get(s); return v == null ? null : Number(v); }), [samples, c]);
+  const real = ys.filter((v): v is number => v != null);
+  const shown = hover != null ? ys[hover] : real.at(-1);
+  const when = hover != null && xs[hover] ? new Date(xs[hover] * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : null;
+  return (
+    <div className="card chart">
+      <div className="card-h"><h2>{c.k}</h2><span className="cur">{shown == null ? '–' : `${n1(shown)} ${c.unit}`}{when && <small className="dim"> {when}</small>}</span></div>
+      <LineChart xs={xs} ys={ys} color={c.color} unit={c.unit} max={c.max} height={height} onHover={setHover} />
+      <div className="foot">
+        <span>{from}</span>
+        <span>{real.length ? `min ${n0(Math.min(...real))} · avg ${n0(real.reduce((a, b) => a + b, 0) / real.length)} · max ${n0(Math.max(...real))} ${c.unit}` : ''}</span>
+        <span>now</span>
+      </div>
+    </div>
+  );
+}

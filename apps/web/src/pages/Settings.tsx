@@ -1,0 +1,226 @@
+// Settings page. Rule: every service has a section here.
+//   "this device"  = saved in the browser (theme, chart layout)
+//   "all devices"  = core services, saved in core's SQLite
+//   "PC: <name>"   = an agent's module settings (stored by core, pushed to that PC)
+// Service cards are built from the schemas in GET /api/settings: a new service only declares its schema.
+import { useEffect, useState, type FormEvent } from 'react';
+import type { AuditRow, Pc, PcAdded, SettingsReply } from '../../../shared/api.ts';
+import type { ActionInfo } from '../../../shared/commands.ts';
+import type { Field, Section, Values } from '../../../shared/settings.ts';
+import { api, cmd, errorText, goLogin } from '../api.ts';
+import { useApp } from '../state.tsx';
+import { dateTime } from '../format.ts';
+import { setTheme, setView, useTheme, useView } from '../prefs.ts';
+import { Card, Err, FixBox, Seg } from '../ui.tsx';
+import { ask } from '../dialog.tsx';
+
+export function Settings() {
+  const [all, setAll] = useState<SettingsReply | null>(null);
+  const [err, setErr] = useState('');
+  useEffect(() => { api<SettingsReply>('/api/settings').then(setAll).catch((e) => setErr(errorText(e))); }, []);
+
+  return (
+    <section>
+      <div className="cols" style={{ marginTop: 0 }}>
+        <Account />
+        <Appearance />
+        <Card title="Where else">
+          <div className="field">Fans shown + their names <span>Stats tab → Fans → Customize</span></div>
+          <div className="field">Fan profiles, which fan uses which <span>Fans tab</span></div>
+        </Card>
+        {err && <p className="err">{err}</p>}
+        {all?.core.map((c) => (
+          <ServiceCard key={c.section.id} section={c.section} values={c.values} badge="all devices" url={`/api/settings/core/${c.section.id}`} />
+        ))}
+        {all?.agents.flatMap((a) => a.sections.map((c) => (
+          <ServiceCard key={`${a.agentId}/${c.section.id}`} section={c.section} values={c.values} badge={`PC: ${a.agentId}`}
+            url={`/api/settings/agent/${encodeURIComponent(a.agentId)}/${c.section.id}`} />
+        )))}
+        <Pcs />
+        <Audit />
+        <ActionsShown />
+      </div>
+    </section>
+  );
+}
+
+// ---------- one service section, rendered from its schema ----------
+function ServiceCard({ section, values, badge, url }: { section: Section; values: Values; badge: string; url: string }) {
+  const { reloadCoreCfg } = useApp();
+  const [v, setV] = useState<Values>(values);
+  const [msg, setMsg] = useState('');
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    try {
+      setV(await api<Values>(url, { method: 'PUT', body: v }));
+      setMsg('Saved.');
+      reloadCoreCfg();
+    } catch (err) { setMsg(errorText(err)); }
+  };
+  return (
+    <form className="card" onSubmit={submit}>
+      <div className="card-h"><h2>{section.title}</h2><span className="badge">{badge}</span></div>
+      {section.help && <p className="hint" style={{ marginTop: 0 }}>{section.help}</p>}
+      {section.fields.map((f) => <FieldInput key={f.key} f={f} value={v[f.key]} set={(x) => setV({ ...v, [f.key]: x })} />)}
+      <div className="row"><button className="primary">Save</button><span className="hint">{msg}</span></div>
+    </form>
+  );
+}
+
+function FieldInput({ f, value, set }: { f: Field; value: Values[string]; set: (v: Values[string]) => void }) {
+  const help = f.help ? <small className="hint">{f.help}</small> : null;
+  if (f.type === 'bool') {
+    return <><label className="row" style={{ margin: 0 }}><input type="checkbox" checked={!!value} onChange={(e) => set(e.target.checked)} /> {f.label}</label>{help}</>;
+  }
+  let el;
+  if (f.type === 'int') el = <input type="number" min={f.min} max={f.max} step={1} value={String(value)} onChange={(e) => set(Number(e.target.value))} />;
+  else if (f.type === 'enum') el = <select value={String(value)} onChange={(e) => set(e.target.value)}>{f.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>;
+  else el = <input type="text" maxLength={f.maxLength} value={String(value)} onChange={(e) => set(e.target.value)} />;
+  return <><label className="field">{f.label}{f.type === 'int' && f.unit ? ` (${f.unit})` : ''} {el}</label>{help}</>;
+}
+
+// ---------- this device ----------
+function Appearance() {
+  const theme = useTheme(), view = useView();
+  return (
+    <Card title="Appearance" right={<span className="badge">this device</span>}>
+      <div className="field">Theme <Seg value={theme} options={[['', 'Auto'], ['dark', 'Dark'], ['light', 'Light']]} onChange={setTheme} /></div>
+      <div className="field">History charts <Seg value={view} options={[['list', 'List'], ['grid', 'Grid']]} onChange={setView} /></div>
+    </Card>
+  );
+}
+
+// ---------- account ----------
+function Account() {
+  const [cur, setCur] = useState(''), [next, setNext] = useState(''), [next2, setNext2] = useState('');
+  const [msg, setMsg] = useState('');
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (next !== next2) return setMsg('The two new passwords are different.');
+    try {
+      await api('/api/password', { method: 'POST', body: { current: cur, next } });
+      setCur(''); setNext(''); setNext2('');
+      setMsg('Password changed. Other devices are logged out.');
+    } catch (err) { setMsg(errorText(err)); }
+  };
+  const logoutAll = async () => {
+    if (!(await ask({ title: 'Log out every device?', body: 'This one too. Each device needs the password again.', ok: 'Log out all devices', danger: true }))) return;
+    try { await api('/api/sessions/logout-all', { method: 'POST' }); } catch (err) { return setMsg(errorText(err)); }
+    goLogin();
+  };
+  return (
+    <form className="card" onSubmit={submit}>
+      <div className="card-h"><h2>Account</h2></div>
+      <label className="field">Current password <input type="password" autoComplete="current-password" required value={cur} onChange={(e) => setCur(e.target.value)} /></label>
+      <label className="field">New password <input type="password" autoComplete="new-password" required value={next} onChange={(e) => setNext(e.target.value)} /></label>
+      <label className="field">Repeat new password <input type="password" autoComplete="new-password" required value={next2} onChange={(e) => setNext2(e.target.value)} /></label>
+      <div className="row"><button className="primary">Change password</button><button type="button" onClick={logoutAll}>Log out all devices</button></div>
+      <p className="hint">Changing the password logs out every other device.</p>
+      {msg && <p className="hint">{msg}</p>}
+    </form>
+  );
+}
+
+// ---------- actions: which buttons are shown ----------
+function ActionsShown() {
+  const { agentId, hiddenActions, setHiddenActions } = useApp();
+  const [list, setList] = useState<ActionInfo[]>([]);
+  const [err, setErr] = useState('');
+  useEffect(() => { if (agentId) cmd(agentId, 'actions.list').then(setList).catch((e) => setErr(errorText(e))); }, [agentId]);
+  const toggle = (name: string, shown: boolean) =>
+    setHiddenActions(shown ? hiddenActions.filter((h) => h !== name) : [...hiddenActions, name]).then(() => setErr(''), (e) => setErr(`Not saved: ${errorText(e)}`));
+  return (
+    <Card title="Actions" right={<span className="badge">all devices</span>}>
+      <p className="hint" style={{ marginTop: 0 }}>Untick buttons you don't want on the Actions tab.</p>
+      <div className="custom" style={{ border: 0, margin: 0, padding: 0 }}>
+        {list.map((a) => (
+          <label key={a.name}><input type="checkbox" checked={!hiddenActions.includes(a.name)} onChange={(e) => toggle(a.name, e.target.checked)} /> {a.label}</label>
+        ))}
+      </div>
+      <Err msg={err} />
+    </Card>
+  );
+}
+
+// ---------- PCs (registered agents, one token each) ----------
+function Pcs() {
+  const { agents } = useApp();
+  const [pcs, setPcs] = useState<Pc[]>([]);
+  const [name, setName] = useState('');
+  const [added, setAdded] = useState<PcAdded | null>(null);
+  const [err, setErr] = useState('');
+  const load = () => api<Pc[]>('/api/pcs').then(setPcs).catch(() => {});
+  useEffect(() => { load(); }, []);
+
+  const add = async (e: FormEvent) => {
+    e.preventDefault();
+    try { setAdded(await api<PcAdded>('/api/pcs', { method: 'POST', body: { name } })); setName(''); setErr(''); load(); }
+    catch (e) { setErr(`Couldn't add ${name}: ${errorText(e)}`); }
+  };
+  const remove = async (id: string) => {
+    if (!(await ask({ title: `Remove ${id}?`, body: 'Its token stops working and it disconnects now. To bring it back, add it again and give it the new token.', ok: `Remove ${id}`, danger: true }))) return;
+    try { await api(`/api/pcs/${id}`, { method: 'DELETE' }); setErr(''); } catch (e) { setErr(`Couldn't remove ${id}: ${errorText(e)}`); }
+    load();
+  };
+
+  return (
+    <Card title="PCs" right={<span className="badge">all devices</span>}>
+      <p className="hint" style={{ marginTop: 0 }}>Each PC runs the agent with its own token. Add one here, then put the two lines in that PC's agent env file.</p>
+      <div className="list">
+        {pcs.map((p) => (
+          <div className="item" key={p.id}>
+            <div className="name">{p.name}<small>{p.id} · last seen {p.last_seen ? dateTime(p.last_seen) : 'never'}</small></div>
+            <span className={`chip ${p.online ? 'ok' : 'off'}`}>{p.online ? 'Online' : 'Offline'}</span>
+            <button className="small danger" onClick={() => remove(p.id)}>Remove</button>
+          </div>
+        ))}
+        {!pcs.length && <p className="hint">No PCs added yet. {agents.length > 0 && `Connected now with the start-up token: ${agents.map((a) => a.id).join(', ')}.`}</p>}
+      </div>
+      <form className="row" onSubmit={add}>
+        <input placeholder="PC name, e.g. legion-go" maxLength={60} required value={name} onChange={(e) => setName(e.target.value)} />
+        <button className="primary small">Add PC</button>
+      </form>
+      <Err msg={err} />
+      {added && (
+        <div>
+          <p className="hint"><b>Added {added.id}.</b> Put these lines in the agent's env file on that PC
+            (here: <code>~/.config/pc-dashboard/dev.env</code>), then restart the agent. The token is shown only now.</p>
+          <FixBox command={added.env} pre />
+        </div>
+      )}
+    </Card>
+  );
+}
+
+// ---------- activity log (logins, settings, commands, terminal sessions) ----------
+function Audit() {
+  const [q, setQ] = useState('');
+  const [rows, setRows] = useState<AuditRow[]>([]);
+  const load = (filter: string) => api<AuditRow[]>(`/api/audit?limit=200&q=${encodeURIComponent(filter.trim())}`).then(setRows).catch(() => {});
+  useEffect(() => {
+    const t = setTimeout(() => load(q), 300);
+    return () => clearTimeout(t);
+  }, [q]);
+  return (
+    <Card title="Activity log" right={<span className="badge">all devices</span>} style={{ gridColumn: '1 / -1' }}>
+      <div className="row">
+        <input type="search" placeholder="Filter: login, fans, terminal, settings…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <button className="small" onClick={() => load(q)}>Refresh</button>
+      </div>
+      <div className="table-wrap" style={{ maxHeight: 420, overflow: 'auto' }}>
+        <table>
+          <thead><tr><th>When</th><th>Event</th><th className="hide-sm">Details</th></tr></thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr key={`${r.ts}-${i}`}>
+                <td className="dim">{dateTime(r.ts, true)}</td>
+                <td><span className="name">{r.event}</span><small>{r.who ?? ''}</small></td>
+                <td className="hide-sm"><small>{r.detail ?? ''}</small></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Card>
+  );
+}

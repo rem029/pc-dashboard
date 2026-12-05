@@ -1,11 +1,5 @@
 /* Neubrutalism, based on portfolio.rem029.com (dark) and goodr.com (light):
    solid borders, hard offset shadows, flat bold colours, chunky caps headings, mono numbers. */
-@font-face { font-family: 'Space Grotesk'; font-weight: 500; src: url(/fonts/space-grotesk/space-grotesk-latin-500-normal.woff2) format('woff2'); font-display: swap; }
-@font-face { font-family: 'Space Grotesk'; font-weight: 700; src: url(/fonts/space-grotesk/space-grotesk-latin-700-normal.woff2) format('woff2'); font-display: swap; }
-@font-face { font-family: 'Inter'; font-weight: 400; src: url(/fonts/inter/inter-latin-400-normal.woff2) format('woff2'); font-display: swap; }
-@font-face { font-family: 'Inter'; font-weight: 600; src: url(/fonts/inter/inter-latin-600-normal.woff2) format('woff2'); font-display: swap; }
-@font-face { font-family: 'JetBrains Mono'; font-weight: 400; src: url(/fonts/jetbrains-mono/jetbrains-mono-latin-400-normal.woff2) format('woff2'); font-display: swap; }
-@font-face { font-family: 'JetBrains Mono'; font-weight: 700; src: url(/fonts/jetbrains-mono/jetbrains-mono-latin-700-normal.woff2) format('woff2'); font-display: swap; }
 
 /* ---------- tokens ---------- */
 :root, [data-theme=dark] {
@@ -55,6 +49,7 @@ button.primary, button.on { background: var(--sky); color: var(--on-accent); }
 button.danger { background: var(--red); color: #111; }
 button.small { padding: 4px 10px; font-size: 13px; --sh: 3px; }
 input:focus, select:focus, button:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+input::placeholder { color: var(--muted); opacity: 1; }
 input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--sky); padding: 0; }
 input[type=range] { padding: 0; accent-color: var(--sky); border: 0; background: transparent; }
 
@@ -77,9 +72,9 @@ header .grow { flex: 1; }
 .chip.hot { background: var(--red); color: #111; }
 .chip.off { background: var(--card2); color: var(--muted); }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
-nav { display: flex; gap: 10px; padding: 14px 12px 6px; overflow-x: auto; }
+nav { display: flex; flex-wrap: wrap; gap: 10px; padding: 14px 16px 6px; }
 nav button { text-transform: uppercase; white-space: nowrap; }
-main section { padding: 8px 12px 24px; }
+main section { padding: 8px 16px 24px; }
 
 /* ---------- cards ---------- */
 .card { background: var(--card); border: var(--bw) solid var(--border); border-radius: var(--r); box-shadow: var(--sh) var(--sh) 0 var(--shadow); padding: 14px; }
@@ -140,9 +135,9 @@ h3 { font-family: 'Space Grotesk', sans-serif; font-size: 13px; letter-spacing: 
 #charts.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
 .chart .card-h { margin-bottom: 4px; }
 .chart .cur { font: 700 18px 'JetBrains Mono', monospace; }
-.chart canvas { width: 100%; height: 110px; display: block; }
-#charts.grid .chart canvas { height: 130px; }
-.chart .foot { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--muted); font-family: 'JetBrains Mono', monospace; }
+.chart .plot { width: 100%; }
+.chart .uplot { font-family: 'JetBrains Mono', monospace; }
+.chart .foot { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); font-family: 'JetBrains Mono', monospace; }
 
 /* fan curve */
 #curve { width: 100%; aspect-ratio: 16 / 10; max-height: 440px; touch-action: none; background: var(--card2); border: var(--bw) solid var(--border); border-radius: var(--r); display: block; }
@@ -155,16 +150,13 @@ th.sorted { background: var(--sky); color: var(--on-accent); }
 td { padding: 6px 8px; border-bottom: 1px solid color-mix(in srgb, var(--border) 25%, transparent); vertical-align: middle; }
 td.num, th.num { text-align: right; font-family: 'JetBrains Mono', monospace; white-space: nowrap; }
 td .name { font-weight: 600; }
-td small { display: block; color: var(--muted); font-size: 11px; max-width: 46ch; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+td small { display: block; color: var(--muted); font-size: 12px; max-width: 46ch; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 td .bar { min-width: 40px; max-width: 70px; display: inline-block; vertical-align: middle; margin-right: 6px; height: 10px; }
 tr:hover td { background: var(--card2); }
 
 /* terminal */
 .tabs { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
-.tabs .t { display: inline-flex; align-items: center; gap: 4px; padding: 6px 6px 6px 12px; }
-.tabs .t .x { border: 0; box-shadow: none; padding: 0 6px; background: transparent; color: inherit; font-size: 16px; line-height: 1; }
-.tabs .t .x:hover, .tabs .t .x:active { transform: none; box-shadow: none; color: var(--red); }
-#terms { height: calc(100vh - 230px); min-height: 320px; background: #0e0f12; border: var(--bw) solid var(--border); border-radius: var(--r); box-shadow: var(--sh) var(--sh) 0 var(--shadow); position: relative; }
+#terms { height: calc(100dvh - 230px); min-height: 320px; background: #0e0f12; border: var(--bw) solid var(--border); border-radius: var(--r); box-shadow: var(--sh) var(--sh) 0 var(--shadow); position: relative; }
 #terms > div { position: absolute; inset: 8px; }
 #terms .empty { display: grid; place-items: center; color: #a3a19a; }
 
@@ -178,6 +170,16 @@ tr:hover td { background: var(--card2); }
   .tile .v { font-size: 28px; }
   header { padding: 10px; }
   .hide-sm { display: none; }
+  nav { padding: 12px 10px 4px; gap: 8px; }
+  nav button { padding: 6px 10px; }
+  main section { padding: 8px 10px 24px; }
+}
+.sm-only { display: none; }
+
+/* thumbs and the handheld: every button at least 44px tall */
+@media (pointer: coarse) {
+  button, select { min-height: 44px; }
+  .seg button { min-height: 44px; }
 }
 
 /* fixes after the first visual check */
@@ -189,7 +191,65 @@ tr:hover td { background: var(--card2); }
 .item.sel .bar i { background: var(--on-accent); }
 .drive { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .drive span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.drive small { display: block; color: var(--muted); font-size: 11px; }
+.drive > span:first-child { min-width: 0; }
+.drive small { display: block; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
 
 /* nav tab whose module can't run on the selected PC (applyCapabilities in app.js) */
 nav button.off { opacity: .5; text-decoration: line-through; }
+
+/* ---------- own confirm dialog (dialog.tsx) ---------- */
+dialog.ask { padding: 0; border: 0; background: transparent; color: var(--fg); max-width: calc(100vw - 32px); width: 440px; overflow: visible; }
+dialog.ask::backdrop { background: color-mix(in srgb, var(--bg) 78%, transparent); }
+.ask-box { background: var(--card); border: var(--bw) solid var(--border); border-radius: var(--r); box-shadow: var(--sh) var(--sh) 0 var(--shadow); padding: 20px; }
+.ask-box h2 { margin: 0 0 10px; font-size: 18px; line-height: 1.25; text-transform: uppercase; letter-spacing: .04em; overflow-wrap: anywhere; }
+.ask-body { color: var(--muted); }
+.ask-body p { margin: 0 0 8px; }
+.ask-btns { display: flex; justify-content: flex-end; gap: 12px; margin-top: 18px; flex-wrap: wrap; }
+@media (prefers-reduced-motion: no-preference) {
+  dialog.ask[open] .ask-box { animation: ask-in .14s cubic-bezier(.2, .9, .3, 1); }
+  @keyframes ask-in { from { transform: translate(var(--sh), var(--sh)); box-shadow: 0 0 0 var(--shadow); } }
+}
+
+/* inline errors, action results */
+p.err { margin: 8px 0 0; }
+.item .fan-err { flex-basis: 100%; }
+.item .fan-err p.err { margin: 0; font-size: 13px; }
+td .err { display: block; font-size: 12px; }
+.result { min-height: 1.45em; margin: 16px 0 0; font-family: 'JetBrains Mono', monospace; font-size: 13px; color: var(--muted); white-space: pre-wrap; }
+.result.err { color: var(--red); }
+
+/* a fan profile picked but not applied yet */
+.item.pending { outline: 3px dashed var(--yellow); outline-offset: 2px; }
+.item .stage { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; font-size: 13px; }
+.item .stage > span { flex: 1; min-width: 180px; }
+.row .del { margin-left: auto; display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+.row .del .hint { margin: 0; }
+
+/* quiet text button ("Show 3 empty headers") */
+button.link { background: none; border: 0; box-shadow: none; padding: 6px 2px; color: var(--muted); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; align-self: flex-start; }
+button.link:hover, button.link:active { transform: none; box-shadow: none; color: var(--fg); }
+
+/* no fresh samples: the readings are old, so they lose their status colours */
+.stale .card { filter: grayscale(1); opacity: .5; }
+.stale-note { margin: 0 0 14px; }
+
+/* processes on a phone: each row becomes a small card (name, then CPU · memory · count, End on the right) */
+@media (max-width: 520px) {
+  table.procs thead { display: none; }
+  table.procs, table.procs tbody { display: block; }
+  table.procs tr { display: grid; grid-template-columns: 1fr auto auto; grid-template-areas: "name name end" "cpu mem id"; gap: 4px 12px; align-items: center; padding: 8px 4px; border-bottom: 1px solid color-mix(in srgb, var(--border) 25%, transparent); }
+  table.procs td { padding: 0; border: 0; }
+  table.procs .p-name { grid-area: name; min-width: 0; }
+  table.procs .p-name small { max-width: none; }
+  table.procs .p-cpu { grid-area: cpu; text-align: left; }
+  table.procs .p-mem { grid-area: mem; }
+  table.procs .p-id { grid-area: id; }
+  table.procs .p-end { grid-area: end; text-align: right; }
+  table.procs .sm-only { display: inline; }
+  .table-wrap:has(table.procs) { overflow-x: visible; }
+}
+.item .note { flex-basis: 100%; font-size: 12px; color: var(--muted); margin-top: -2px; }
+button.link.inline { padding: 0 4px; font-size: 12px; min-height: 0; vertical-align: baseline; }
+.item .rename { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 240px; }
+.item .rename input { flex: 1; min-width: 140px; padding: 6px 10px; }
+.item .rename p.err { flex-basis: 100%; margin: 0; font-size: 13px; }

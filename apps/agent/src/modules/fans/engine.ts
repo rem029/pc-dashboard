@@ -2,22 +2,8 @@
 // Profiles (CoolerControl-style): fixed %, graph (temp -> % curve), mix (max/avg of other profiles).
 // Each fan header gets one profile, "manual" (slider) or nothing (= not managed, BIOS keeps control).
 
-export type Point = [number, number]; // [°C, %]
-export type Fn = 'standard' | 'smooth';
-export type Profile =
-  | { name: string; type: 'fixed'; duty: number; fn: Fn }
-  | { name: string; type: 'graph'; source: string; points: Point[]; fn: Fn }
-  | { name: string; type: 'mix'; members: string[]; mix: 'max' | 'avg'; fn: Fn };
-// manual = slider %, scale = map 0-100 % onto the spinning range, pump = never below the pump floor, no calibration
-export type FanOpts = { manual?: number; scale?: boolean; pump?: boolean };
-export type FanConfig = {
-  profiles: Record<string, Profile>;
-  assign: Record<string, string | null>; // fan id -> profile id | 'manual' | null
-  fans: Record<string, FanOpts>;
-  allow: Record<string, boolean>;        // fan id -> the user turned on "Allow control"
-};
-export type TestResult = { at: string; ok: boolean; rpmFull: number; rpmHalf: number; note?: string };
-export type Calibration = { at: string; maxRpm: number; stopPct: number; startPct: number; points: [number, number][] }; // [%, rpm]
+import type { FanConfig, Calibration, FanOpts, Profile, TestResult, Point, Fn } from '../../../../shared/commands.ts';
+export type { Point, Fn, Profile, FanOpts, FanConfig, TestResult, Calibration } from '../../../../shared/commands.ts';
 export type Limits = { hardFloor: number; pumpFloor: number };
 
 // Defaults: a CPU curve, a GPU curve and their max for case fans. Nothing is assigned until the user picks it.

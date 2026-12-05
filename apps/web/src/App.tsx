@@ -1,0 +1,81 @@
+// Page frame: header (PC picker, connection, theme, log out), tab nav, one URL per page (/stats, /fans, ...).
+// The terminal page stays mounted (hidden) so its shells survive switching tabs; other pages mount when shown.
+import { useEffect, useState } from 'react';
+import { api, goLogin } from './api.ts';
+import { useApp } from './state.tsx';
+import { setTheme, useTheme, type Theme } from './prefs.ts';
+import { Stats } from './pages/Stats.tsx';
+import { Processes } from './pages/Processes.tsx';
+import { Fans } from './pages/Fans.tsx';
+import { Terminal } from './pages/Terminal.tsx';
+import { Actions } from './pages/Actions.tsx';
+import { Settings } from './pages/Settings.tsx';
+
+export const PAGES = ['stats', 'processes', 'fans', 'terminal', 'actions', 'settings'] as const;
+export type Page = (typeof PAGES)[number];
+const TITLES: Record<Page, string> = { stats: 'Stats', processes: 'Processes', fans: 'Fans', terminal: 'Terminal', actions: 'Actions', settings: 'Settings' };
+const pageFromUrl = (): Page => (PAGES as readonly string[]).includes(location.pathname.slice(1)) ? (location.pathname.slice(1) as Page) : 'stats';
+
+const THEME_NEXT: Record<Theme, Theme> = { '': 'dark', dark: 'light', light: '' };
+const THEME_TEXT: Record<Theme, string> = { '': 'Auto', dark: 'Dark', light: 'Light' };
+
+export function App() {
+  const { status: wsStatus, agents, agentId, setAgentId, agent, sample, stale, connected } = useApp();
+  // connected but no fresh samples from this PC: say so instead of "live"
+  const status = connected && agentId && sample && stale ? { cls: 'warm', text: 'no data' } : wsStatus;
+  const theme = useTheme();
+  const [page, setPage] = useState<Page>(pageFromUrl);
+
+  useEffect(() => {
+    const back = () => setPage(pageFromUrl());
+    addEventListener('popstate', back);
+    return () => removeEventListener('popstate', back);
+  }, []);
+  useEffect(() => { document.title = `${TITLES[page]} · PC Dashboard`; }, [page]);
+
+  const go = (p: Page) => {
+    if (location.pathname !== `/${p}`) history.pushState(null, '', `/${p}`);
+    setPage(p);
+  };
+
+  // A page whose agent module can't run on this PC gets a dimmed tab and a notice with the reason (+ fix).
+  const moduleOff = (p: Page) => {
+    const m = agent?.modules.find((x) => x.id === p);
+    return m && !m.available.ok ? m : null;
+  };
+  const off = moduleOff(page);
+
+  return (
+    <>
+      <header>
+        <span className="brand">PC Dash</span>
+        <select aria-label="PC" value={agentId} onChange={(e) => setAgentId(e.target.value)}>
+          {agents.length ? agents.map((a) => <option key={a.id} value={a.id}>{a.id}</option>) : <option value="">no PC online</option>}
+        </select>
+        <span className={`chip ${status.cls}`}><span className="dot" />{status.text}</span>
+        <span className="grow" />
+        <button className="small" title="Theme: auto / dark / light" onClick={() => setTheme(THEME_NEXT[theme])}>{THEME_TEXT[theme]}</button>
+        <button className="small" onClick={async () => { await api('/api/logout', { method: 'POST' }); goLogin(); }}>Log out</button>
+      </header>
+      <nav aria-label="Pages">
+        {PAGES.map((p) => (
+          <button key={p} className={[p === page ? 'on' : '', moduleOff(p) ? 'off' : ''].join(' ')} aria-current={p === page ? 'page' : undefined} onClick={() => go(p)}>{TITLES[p]}</button>
+        ))}
+      </nav>
+      <main>
+        {off && (
+          <p className="warn cap-off">
+            {off.title} isn't available on {agentId}: {off.available.reason}
+            {off.available.fix && <> <code>{off.available.fix}</code></>}
+          </p>
+        )}
+        {page === 'stats' && <Stats go={go} />}
+        {page === 'processes' && <Processes />}
+        {page === 'fans' && <Fans />}
+        <Terminal visible={page === 'terminal'} />
+        {page === 'actions' && <Actions />}
+        {page === 'settings' && <Settings />}
+      </main>
+    </>
+  );
+}
