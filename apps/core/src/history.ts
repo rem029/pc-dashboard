@@ -53,6 +53,7 @@ export function prune() {
   const h = core('history');
   db.prepare('DELETE FROM samples WHERE ts < ?').run(Date.now() - (h.rawHours as number) * 3600e3);
   db.prepare('DELETE FROM samples_1m WHERE ts < ?').run(Date.now() - (h.rollupDays as number) * 86400e3);
+  db.prepare('DELETE FROM audit_log WHERE ts < ?').run(Date.now() - 365 * 86400e3); // audit: one year
 }
 
 // About POINTS evenly spaced samples for the last `minutes`.

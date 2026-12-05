@@ -2,11 +2,13 @@
 // and every non-GET needs our own Origin. Errors: HttpError -> its status, anything else -> 500 (logged).
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { BROWSER_COMMANDS, QUIET_COMMANDS } from '../../shared/protocol.ts';
+import type { AuthState, SettingsReply, Pc, PcAdded, AuditRow } from '../../shared/api.ts';
 import { json, readBody, clientIp, HttpError } from './http.ts';
 import { hasPassword, setPassword, checkPassword, tryLogin, newSession, endSession, endAllSessions, loggedIn, originOk, MIN_PASSWORD } from './auth.ts';
-import { audit } from './audit.ts';
+import { audit, readAudit } from './audit.ts';
 import { CORE_SECTIONS, core, saveCore, getJSON, setJSON, agentValues } from './settings.ts';
-import { agentList, agentSections, command, saveAgentSettings } from './agents.ts';
+import { agentList, agentSections, command, saveAgentSettings, disconnectAgent } from './agents.ts';
+import { listRegistered, registerAgent, removeAgent } from './registry.ts';
 import { history } from './history.ts';
 
 type Ctx = { req: IncomingMessage; res: ServerResponse; url: URL; params: string[] };
@@ -20,7 +22,7 @@ const str = (v: unknown, what: string) => {
 
 const ROUTES: Route[] = [
   // ---------- login ----------
-  { method: 'GET', path: /^\/api\/auth$/, public: true, run: ({ req }) => ({ loggedIn: loggedIn(req), setup: !hasPassword(), minPassword: MIN_PASSWORD }) },
+  { method: 'GET', path: /^\/api\/auth$/, public: true, run: ({ req }): AuthState => ({ loggedIn: loggedIn(req), setup: !hasPassword(), minPassword: MIN_PASSWORD }) },
   {
     method: 'POST', path: /^\/api\/login$/, public: true, run: async ({ req, res }) => {
       if (!hasPassword()) throw new HttpError(409, 'no password yet, create one first');
@@ -61,7 +63,7 @@ const ROUTES: Route[] = [
   // ---------- settings ----------
   {
     // Every section with its schema + values: core services, then each online agent's modules.
-    method: 'GET', path: /^\/api\/settings$/, run: () => ({
+    method: 'GET', path: /^\/api\/settings$/, run: (): SettingsReply => ({
       core: CORE_SECTIONS.map((s) => ({ section: s, values: core(s.id as any) })),
       agents: agentList().map((a) => ({ agentId: a.id, sections: agentSections(a.id).map((s) => ({ section: s, values: agentValues(a.id, s) })) })),
     }),
@@ -94,8 +96,37 @@ const ROUTES: Route[] = [
     },
   },
 
+  // ---------- audit log ----------
+  { method: 'GET', path: /^\/api\/audit$/, run: ({ url }): AuditRow[] => readAudit(Number(url.searchParams.get('limit') ?? 200) || 200, url.searchParams.get('q') ?? '') },
+
   // ---------- agents ----------
   { method: 'GET', path: /^\/api\/agents$/, run: () => agentList() },
+  {
+    // Registered PCs + whether each is online now.
+    method: 'GET', path: /^\/api\/pcs$/, run: (): Pc[] => {
+      const online = new Set(agentList().map((a) => a.id));
+      return listRegistered().map((r) => ({ ...r, online: online.has(r.id) }));
+    },
+  },
+  {
+    // Add a PC: returns its token once, plus the env lines to put in the agent's env file.
+    method: 'POST', path: /^\/api\/pcs$/, run: async ({ req }): Promise<PcAdded> => {
+      let r;
+      try { r = registerAgent(str((await readBody(req)).name, 'name')); } catch (e: any) { throw new HttpError(400, e.message); }
+      audit('web', 'pc.add', r.id);
+      const host = req.headers['x-forwarded-host'] ?? req.headers.host;
+      const proto = req.headers['x-forwarded-proto'] === 'https' ? 'wss' : 'ws';
+      return { id: r.id, token: r.token, env: `CORE_URL=${proto}://${host}/agent\nAGENT_TOKEN=${r.token}` };
+    },
+  },
+  {
+    method: 'DELETE', path: /^\/api\/pcs\/([\w-]+)$/, run: ({ params }) => {
+      if (!removeAgent(params[0])) throw new HttpError(404, `no PC ${params[0]}`);
+      disconnectAgent(params[0]);
+      audit('web', 'pc.remove', params[0]);
+      return ok;
+    },
+  },
   {
     // ?agent=..&minutes=60 -> about 300 points, evenly spaced
     method: 'GET', path: /^\/api\/history$/, run: ({ url }) =>

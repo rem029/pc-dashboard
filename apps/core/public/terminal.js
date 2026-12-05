@@ -70,7 +70,24 @@ const Term = (() => {
     box.append(plus);
   }
 
+  // ---------- lock (core locks the terminal after Settings → Terminal → minutes without typing) ----------
+  function setLocked(on, msg = '') {
+    $('#termLock').hidden = !on;
+    $('#terms').style.visibility = on ? 'hidden' : '';
+    $('#termLockMsg').textContent = msg;
+    if (on && !$('#tab-terminal').hidden) $('#termLockPw').focus();
+    if (!on) active?.term.focus();
+  }
+  $('#termLock').onsubmit = (e) => {
+    e.preventDefault();
+    ws.send(JSON.stringify({ type: 'terminal.unlock', password: $('#termLockPw').value }));
+    $('#termLockPw').value = '';
+  };
+
   function onMessage(m) {
+    if (m.type === 'terminal.locked') return setLocked(true);
+    if (m.type === 'terminal.unlocked') return setLocked(false);
+    if (m.type === 'terminal.lockError') return setLocked(true, m.error);
     if (m.type === 'terminal.opened') {
       const s = sessions.find((x) => x.ref === m.ref);
       if (s) { s.sid = m.sid; resize(s); }

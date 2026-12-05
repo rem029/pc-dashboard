@@ -4,9 +4,11 @@ import { randomUUID } from 'node:crypto';
 import { WebSocket } from 'ws';
 import { logger, isDebug } from '../../shared/log.ts';
 import type { Hello, Sample } from '../../shared/protocol.ts';
+import type { AgentSummary } from '../../shared/api.ts';
 import type { Section } from '../../shared/settings.ts';
 import { storeSample } from './history.ts';
 import { agentValues, hasAgentValues, saveAgent } from './settings.ts';
+import { touchAgent } from './registry.ts';
 
 const log = logger('agents');
 type Agent = { ws: WebSocket; hello: Hello; last: Sample | null };
@@ -19,7 +21,7 @@ let terminalOut: (type: string, payload: any) => void = () => {};
 export function wireBrowsers(b: typeof broadcast, t: typeof terminalOut) { broadcast = b; terminalOut = t; }
 
 // What browsers see about each agent.
-export const agentList = () => [...agents.entries()].map(([id, a]) => ({
+export const agentList = (): AgentSummary[] => [...agents.entries()].map(([id, a]) => ({
   id, os: a.hello.os, version: a.hello.version, labels: a.hello.labels,
   modules: a.hello.modules.map((m) => ({ id: m.id, title: m.title, available: m.available })),
 }));
@@ -37,6 +39,11 @@ export function command(agentId: string, type: string, payload: unknown, timeout
     const timer = setTimeout(() => { pending.delete(id); reject(new Error(`${type} timed out`)); }, timeoutMs);
     pending.set(id, (msg) => { clearTimeout(timer); msg.ok ? resolve(msg.result) : reject(new Error(msg.error)); });
   });
+}
+
+// Drops a PC's connection (after its registration was removed).
+export function disconnectAgent(agentId: string) {
+  agents.get(agentId)?.ws.close(4001, 'removed');
 }
 
 // Fire and forget (terminal keystrokes).
@@ -70,15 +77,17 @@ function onHello(ws: WebSocket, agentId: string, hello: Hello) {
   broadcast({ type: 'agents', agents: agentList() });
 }
 
-export function onAgentSocket(ws: WebSocket) {
+// registeredId: set when the agent used its own token (Settings → PCs); null = bootstrap AGENT_TOKEN.
+export function onAgentSocket(ws: WebSocket, registeredId: string | null) {
   let agentId = '';
   ws.on('message', (raw) => {
     let msg: any;
     try { msg = JSON.parse(String(raw)); } catch { return log.warn('bad message from agent', String(raw).slice(0, 100)); }
     if (isDebug && msg.type !== 'samples' && msg.type !== 'terminal.data') log.debug(`<- ${String(raw).slice(0, 200)}`);
     if (msg.type === 'hello') {
-      agentId = String(msg.agentId);
+      agentId = registeredId ?? String(msg.agentId);
       onHello(ws, agentId, msg.payload);
+      if (registeredId) touchAgent(registeredId);
     } else if (msg.type === 'samples' && agentId) {
       agents.get(agentId)!.last = msg.payload;
       storeSample(agentId, msg.payload);
@@ -91,6 +100,7 @@ export function onAgentSocket(ws: WebSocket) {
     }
   });
   ws.on('close', () => {
+    if (registeredId) touchAgent(registeredId);
     if (agents.get(agentId)?.ws === ws) agents.delete(agentId);
     log.info(`agent offline: ${agentId}`);
     broadcast({ type: 'agents', agents: agentList() });

@@ -190,3 +190,6 @@ tr:hover td { background: var(--card2); }
 .drive { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .drive span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .drive small { display: block; color: var(--muted); font-size: 11px; }
+
+/* nav tab whose module can't run on the selected PC (applyCapabilities in app.js) */
+nav button.off { opacity: .5; text-decoration: line-through; }

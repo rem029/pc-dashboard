@@ -22,6 +22,7 @@ export const CORE_SECTIONS: Section[] = [
     id: 'terminal', title: 'Terminal', fields: [
       { key: 'enabled', label: 'Terminal on', help: 'Off = nobody can open a shell from the browser.', type: 'bool', default: true },
       { key: 'maxSessions', label: 'Open sessions at most', type: 'int', min: 1, max: 10, default: 4 },
+      { key: 'lockMinutes', label: 'Ask the password again after no typing for', help: '0 = never. Shells keep running while locked.', type: 'int', min: 0, max: 240, unit: 'minutes', default: 15 },
     ],
   },
   {

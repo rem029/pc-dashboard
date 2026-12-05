@@ -32,6 +32,10 @@ const MIGRATIONS: ((db: DatabaseSync) => void)[] = [
     if (a.processesRefreshSec) put.run('core:processes', JSON.stringify({ refreshSec: a.processesRefreshSec }));
     db.exec("DELETE FROM settings WHERE key = 'app'");
   },
+  // 4: registered PCs, one token each (only its SHA-256 is stored)
+  (db) => db.exec(`
+    CREATE TABLE agents (id TEXT PRIMARY KEY, name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE,
+      created INTEGER NOT NULL, last_seen INTEGER);`),
 ];
 
 export function openDb(path = DB_PATH): DatabaseSync {

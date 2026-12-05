@@ -78,13 +78,31 @@ function connect() {
 }
 function setAgents(list) {
   agentsInfo = list;
+  setTimeout(applyCapabilities); // after agentId is picked below
   const sel = $('#agent');
   sel.innerHTML = list.map((a) => `<option value="${esc(a.id)}">${esc(a.id)}</option>`).join('') || '<option value="">no PC online</option>';
   if (!list.length) setStatus('warm', 'PC offline');
   if (list.some((a) => a.id === agentId)) sel.value = agentId;
   else { agentId = sel.value; live = []; loadHistory(); }
 }
-$('#agent').onchange = () => { agentId = $('#agent').value; live = []; loadHistory(); };
+$('#agent').onchange = () => { agentId = $('#agent').value; live = []; loadHistory(); applyCapabilities(); };
+
+// A tab whose agent module can't run on this PC gets a dimmed nav button and a notice with the reason
+// (+ the command that fixes it, if any). The agent says what it can do in its hello (modules[].available).
+function applyCapabilities() {
+  const mods = agentsInfo.find((a) => a.id === agentId)?.modules ?? [];
+  for (const tab of ['processes', 'fans', 'terminal', 'actions']) {
+    const m = mods.find((x) => x.id === tab);
+    const off = m && !m.available.ok;
+    $(`nav [data-tab="${tab}"]`).classList.toggle('off', !!off);
+    const sec = $(`#tab-${tab}`);
+    let note = sec.querySelector(':scope > .cap-off');
+    if (!off) { note?.remove(); continue; }
+    if (!note) { note = document.createElement('p'); note.className = 'warn cap-off'; sec.prepend(note); }
+    note.innerHTML = `${esc(m.title)} isn't available on ${esc(agentId)}: ${esc(m.available.reason)}` +
+      (m.available.fix ? ` <code>${esc(m.available.fix)}</code>` : '');
+  }
+}
 
 // ---------- formatting + status levels ----------
 const n0 = (v) => (v == null || Number.isNaN(v) ? '–' : Math.round(v));
@@ -203,11 +221,18 @@ function onSample(s) {
 }
 
 // ---------- top processes (Stats card) ----------
+// The agent gives each process an app name (ComfyUI instead of "python"). name = what we show, prog = program.
+const withAppNames = (list) => list.map((p) => ({ ...p, prog: p.name, name: p.app || p.name }));
+// "≈ 1 core": CPU % is a share of all threads, so a process maxing one thread shows only a few %.
+function coresHint(cpu, ncpu) {
+  const cores = (cpu * ncpu) / 100;
+  return cores >= 0.5 ? `<small class="dim"> ≈ ${cores < 1.5 ? '1 core' : `${Math.round(cores)} cores`}</small>` : '';
+}
 // Group processes by app name: CPU and memory summed, count of processes.
 function groupProcs(list) {
   const by = new Map();
   for (const p of list) {
-    const g = by.get(p.name) ?? { name: p.name, cmd: p.cmd, user: p.user, cpu: 0, memMb: 0, count: 0, pids: [], mine: true, protected: false };
+    const g = by.get(p.name) ?? { name: p.name, prog: p.prog ?? p.name, cmd: p.cmd, user: p.user, cpu: 0, memMb: 0, count: 0, pids: [], mine: true, protected: false };
     g.cpu += p.cpu; g.memMb += p.memMb; g.count++; g.pids.push(p.pid); g.mine &&= p.mine; g.protected ||= p.protected;
     by.set(p.name, g);
   }
@@ -217,10 +242,10 @@ async function refreshTopProcs() {
   if ($('#tab-stats').hidden || !agentId) return;
   try {
     const r = await cmd('processes.list');
-    const top = groupProcs(r.processes).sort((a, b) => b.cpu - a.cpu || b.memMb - a.memMb).slice(0, 6);
+    const top = groupProcs(withAppNames(r.processes)).sort((a, b) => b.cpu - a.cpu || b.memMb - a.memMb).slice(0, 6);
     $('#topProcs').innerHTML = top.map((p) => `<div class="item">
       <div class="name">${esc(p.name)}<small>${p.count > 1 ? `${p.count} processes · ` : ''}${p.memMb >= 1024 ? `${n1(p.memMb / 1024)} GB` : `${p.memMb} MB`} memory</small></div>
-      ${bar(p.cpu, usageLevel(p.cpu))}<span class="num">${n1(p.cpu)}%</span></div>`).join('');
+      ${bar(p.cpu, usageLevel(p.cpu))}<span class="num">${n1(p.cpu)}%${coresHint(p.cpu, r.ncpu)}</span></div>`).join('');
   } catch (e) { $('#topProcs').innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 setInterval(refreshTopProcs, 3000);

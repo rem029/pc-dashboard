@@ -39,3 +39,6 @@ Same features, rebuilt as modules with typed contracts. Details and layout: `CLA
 - Core split into small files; settings sections with schemas (the Settings tab is built from them), SQLite migrations, per-minute history averages for long ranges.
 - `npm run check` (TypeScript), `npm test` (fan safety rules, settings validation, averages).
 - Test without touching the real fans: `AGENT_FANS_READONLY=1` (never writes pwm, never touches the fail-safe file).
+
+## Phase 4: services (2026-12-06)
+Task manager shows app names (ComfyUI, not "python") and "≈ N cores"; tabs show why a module can't run; terminal locks after idle minutes (password to unlock, shells keep running); activity log in Settings; PCs in Settings (own token per PC); typed REST replies (`apps/shared/api.ts`).

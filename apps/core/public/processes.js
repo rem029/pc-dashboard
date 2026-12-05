@@ -21,9 +21,9 @@ const Procs = (() => {
 
   function rows() {
     const q = $('#procSearch').value.trim().toLowerCase();
-    let list = data.processes;
+    let list = withAppNames(data.processes);
     if ($('#procMine').checked) list = list.filter((p) => p.mine);
-    if (q) list = list.filter((p) => p.name.toLowerCase().includes(q) || p.cmd.toLowerCase().includes(q) || String(p.pid) === q);
+    if (q) list = list.filter((p) => p.name.toLowerCase().includes(q) || p.prog.toLowerCase().includes(q) || p.cmd.toLowerCase().includes(q) || String(p.pid) === q);
     if (mode === 'group') list = groupProcs(list);
     if (list.length && !(sort.key in list[0])) sort = { key: 'cpu', desc: true };
     const k = sort.key, dir = sort.desc ? -1 : 1;
@@ -36,7 +36,7 @@ const Procs = (() => {
     const totalCpu = data.processes.reduce((a, p) => a + p.cpu, 0);
     const totalMem = data.processes.reduce((a, p) => a + p.memMb, 0);
     $('#procInfo').textContent = `${data.processes.length} processes · ${totalCpu.toFixed(1)}% CPU · ${mb(totalMem)} memory in use. ` +
-      `CPU % is a share of all ${data.ncpu} threads, like Windows Task Manager.`;
+      `CPU % is a share of all ${data.ncpu} threads, like Windows Task Manager: one thread at full speed = ${(100 / data.ncpu).toFixed(1)}%.`;
     const th = (key, label, cls = '') => `<th data-sort="${key}" class="${cls} ${sort.key === key ? 'sorted' : ''}">${label}${sort.key === key ? (sort.desc ? ' ↓' : ' ↑') : ''}</th>`;
     $('#procTable').innerHTML = `<thead><tr>
         ${th('name', mode === 'group' ? 'App' : 'Process')}
@@ -45,8 +45,8 @@ const Procs = (() => {
         ${th('user', 'User', 'hide-sm')}<th></th>
       </tr></thead><tbody>` +
       list.slice(0, 200).map((p) => `<tr>
-        <td><span class="name">${esc(p.name)}</span><small title="${esc(p.cmd)}">${esc(p.cmd)}</small></td>
-        <td class="num">${bar(p.cpu * 2, usageLevel(p.cpu))}${p.cpu.toFixed(1)}%</td>
+        <td><span class="name">${esc(p.name)}</span><small title="${esc(p.cmd)}">${p.prog !== p.name ? `${esc(p.prog)} · ` : ''}${esc(p.cmd)}</small></td>
+        <td class="num">${bar(p.cpu * 2, usageLevel(p.cpu))}${p.cpu.toFixed(1)}%${coresHint(p.cpu, data.ncpu)}</td>
         <td class="num">${mb(p.memMb)}</td>
         <td class="num">${mode === 'group' ? p.count : p.pid}</td>
         <td class="hide-sm dim">${esc(p.user)}</td>

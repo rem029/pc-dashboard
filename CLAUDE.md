@@ -15,11 +15,11 @@ Full plan + decisions: `~/.plans/pc-web-dashboard.md` (read it first). PC contex
 - **Other people will use this app without Claude.** Nothing PC-specific in code (hardware is auto-detected; this PC's names live in settings). Anything that can't be done or needs root must be explained **in the UI**: reason in plain words + the exact command with a Copy button (`fixBox()` in `fans.js`, `fix` field from the agent). The app never runs sudo. Scripts in `packaging/linux/` (e.g. `install-fan-access.sh <user> <chip> <header numbers>`).
 
 ## Layout (phase 3, 2026-12-06)
-- `apps/shared/`: `protocol.ts` (Sample, Hello, command lists), `settings.ts` (field schema, defaults, validation), `log.ts`.
+- `apps/shared/`: `protocol.ts` (Sample, Hello, command lists), `api.ts` (REST reply types), `settings.ts` (field schema, defaults, validation), `log.ts`.
 - `apps/agent/src/` (runs on the PC as the user): `main.ts` (module list, command routing by name, 1 s loop), `connection.ts` (WebSocket + backoff), `settings.ts` (applies + caches module settings in `~/.config/pc-dashboard/agent-settings.json`), `hwmon.ts` (sysfs helpers).
   - `modules/<id>/index.ts` = `AgentModule { id, title, available(), commands, settings?, applySettings?, tick?, onDisconnect? }`; OS code in `linux.ts` (Windows later, phase 8).
   - `sensors/` (CPU Intel/AMD, amdgpu, every NVMe by model id `nvme-<model>`, every fan tach `<chip>-fanN`), `fans/` (`engine.ts` pure logic, `headers-linux.ts` detection + pwm I/O, `failsafe.ts`, `calibration.ts`, `store.ts` files + phase-2 migration), `processes/`, `terminal/`, `actions/`, `remote/` (slot, phase 7).
-- `apps/core/src/`: `main.ts` (server + jobs), `env.ts` (bootstrap env), `db.ts` (SQLite + numbered migrations, `PRAGMA user_version`), `settings.ts`, `auth.ts`, `audit.ts`, `agents.ts` (hub, commands, settings push), `browsers.ts` (live WS + terminal relay), `history.ts` (raw 1 s + `samples_1m` averages), `routes.ts` (REST route table), `static.ts`, `http.ts`.
+- `apps/core/src/`: `main.ts` (server + jobs), `env.ts` (bootstrap env), `db.ts` (SQLite + numbered migrations, `PRAGMA user_version`), `settings.ts`, `auth.ts`, `audit.ts`, `agents.ts` (hub, commands, settings push), `registry.ts` (registered PCs, one token each, hash stored), `browsers.ts` (live WS + terminal relay + idle lock), `history.ts` (raw 1 s + `samples_1m` averages), `routes.ts` (REST route table), `static.ts`, `http.ts`.
 - `apps/core/public/`: plain JS, no build (React in phase 5): `app.js` (shared + Stats + Actions), `fans.js`, `processes.js`, `terminal.js`, `settings.js` (renders sections from schemas), `login.html`, `style.css`.
 - `test/`: `node --test` unit tests. `poc/`: phase 1 proofs of concept (throwaway).
 
@@ -40,7 +40,7 @@ Full plan + decisions: `~/.plans/pc-web-dashboard.md` (read it first). PC contex
 - Memory (2026-12-06): core ~96 MB, agent ~94 MB RSS. Bare Node 26 = 52 MB, running `.ts` directly adds ~14 MB (type stripper); V8 heap flags save only ~2 MB. Fix = ship built `.js` in the release (phase 6).
 
 ## Next
-1. Built 2026-12-06, **not yet tried by the user**: calibration, manual slider, spinning-range mapping, Test control + Allow control, pump flag, phase 3 build as a whole (switch the dev app over: `npm run dev`; ask first, it restarts fan control).
-2. Processes: "End" tested by the user 2026-12-06 (ended an idle ComfyUI spinning one core). Idea: show the real app name (ComfyUI runs as "python") and a "1 core busy" hint (CPU % is per all 28 threads, so one full core = 3.6 %).
-3. Phase 4: build the services and API properly on this architecture (see plan), phase 5 React UI.
+1. Built 2026-12-06, **not yet tried by the user**: calibration, manual slider, spinning-range mapping, Test control + Allow control, pump flag.
+2. Phase 4 (items in the plan) done 2026-12-06: process app names + "≈ N cores", tabs follow agent capabilities, terminal idle lock (Settings → Terminal, default 15 min), activity log card, PCs card (per-PC tokens; this PC still uses the bootstrap AGENT_TOKEN, switch to its own token when convenient), typed REST replies. Processes "End" tested by the user (idle ComfyUI).
+3. Phase 5: React + TS UI (Vite) using `apps/shared/api.ts` + `protocol.ts`.
 4. Open question: user mentioned "Impeccable" (design skill?), ask.

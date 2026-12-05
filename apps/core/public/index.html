@@ -82,6 +82,12 @@
   </section>
 
   <section id="tab-terminal" hidden>
+    <form id="termLock" class="card" hidden>
+      <div class="card-h"><h2>Terminal locked</h2></div>
+      <p class="hint" style="margin-top:0">No typing for a while (Settings → Terminal). Your shells are still running.</p>
+      <label class="field">Password <input id="termLockPw" type="password" autocomplete="current-password" required></label>
+      <div class="row"><button class="primary">Unlock</button><span id="termLockMsg" class="hint"></span></div>
+    </form>
     <div class="tabs" id="termTabs"></div>
     <div id="terms"><div class="empty">No session. Press + New.</div></div>
   </section>
@@ -114,6 +120,18 @@
       </div>
       <!-- One card per service section, rendered from the schemas core and the agents send (settings.js). -->
       <div id="setServices" style="display:contents"></div>
+      <div class="card">
+        <div class="card-h"><h2>PCs</h2><span class="badge">all devices</span></div>
+        <p class="hint" style="margin-top:0">Each PC runs the agent with its own token. Add one here, then put the two lines in that PC's agent env file.</p>
+        <div id="pcList" class="list"></div>
+        <form id="pcAdd" class="row"><input id="pcName" placeholder="PC name, e.g. legion-go" maxlength="60" required><button class="primary small">Add PC</button></form>
+        <div id="pcNew" hidden></div>
+      </div>
+      <div class="card" style="grid-column: 1 / -1">
+        <div class="card-h"><h2>Activity log</h2><span class="badge">all devices</span></div>
+        <div class="row"><input id="auditQ" type="search" placeholder="Filter: login, fans, terminal, settings…"><button id="auditRefresh" class="small">Refresh</button></div>
+        <div class="table-wrap" style="max-height:420px;overflow:auto"><table id="auditTable"></table></div>
+      </div>
       <div class="card">
         <div class="card-h"><h2>Actions</h2><span class="badge">all devices</span></div>
         <p class="hint" style="margin-top:0">Untick buttons you don't want on the Actions tab.</p>

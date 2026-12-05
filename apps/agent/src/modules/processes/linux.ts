@@ -8,7 +8,7 @@ const NCPU = cpus().length;
 const MY_UID = userInfo().uid;
 let prev: { at: number; ticks: Map<number, number> } | null = null;
 
-type Proc = { pid: number; name: string; cmd: string; user: string; cpu: number; memMb: number; threads: number; mine: boolean; protected: boolean };
+type Proc = { pid: number; name: string; app: string; cmd: string; user: string; cpu: number; memMb: number; threads: number; mine: boolean; protected: boolean };
 
 function readProc(pid: number) {
   try {
@@ -22,12 +22,31 @@ function readProc(pid: number) {
     const status = readFileSync(`/proc/${pid}/status`, 'utf8');
     const rssKb = Number(status.match(/^VmRSS:\s+(\d+)/m)?.[1] ?? 0);
     const uid = Number(status.match(/^Uid:\s+(\d+)/m)?.[1] ?? -1);
-    let cmd = '';
-    try { cmd = readFileSync(`/proc/${pid}/cmdline`, 'utf8').replaceAll('\0', ' ').trim().slice(0, 200); } catch {}
-    return { name, ticks, threads, rssKb, uid, cmd };
+    let argv: string[] = [];
+    try { argv = readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0').filter(Boolean); } catch {}
+    const cmd = argv.join(' ').slice(0, 200);
+    return { name, ticks, threads, rssKb, uid, cmd, app: appName(name, argv) };
   } catch {
     return null; // process ended while we read it
   }
+}
+
+// Friendly app name. Programs run by an interpreter show the interpreter's name ("python", "node"), so look
+// at what it runs: a virtualenv's project folder (~/ComfyUI/.venv/bin/python -> "ComfyUI"), else the script
+// (main.py, index.js, ... -> its folder name; other scripts -> file name without extension).
+const INTERPRETERS = /^(python[\d.]*|node(-MainThread)?|bun|deno|java|perl|ruby|php|bash|sh|zsh|fish|lua|dotnet|wine.*\.exe|wine)$/;
+const GENERIC_SCRIPTS = /^(main|index|app|run|server|start|__main__|cli)$/;
+function appName(name: string, argv: string[]): string {
+  if (!INTERPRETERS.test(name)) return name;
+  const venv = argv[0]?.match(/([^/]+)\/\.?venv\//);
+  if (venv) return venv[1];
+  const script = argv.slice(1).find((a, i, rest) => !a.startsWith('-') && !/^--(init-file|rcfile)$/.test(rest[i - 1] ?? '') && /\.(py|js|mjs|ts|jar|pl|rb|php|sh|lua)$/.test(a));
+  if (!script) return name;
+  const parts = script.split('/');
+  const base = parts.at(-1)!.replace(/\.[^.]+$/, '');
+  if (!GENERIC_SCRIPTS.test(base)) return base;
+  const dir = parts.slice(0, -1).filter((d) => d && d !== 'src' && d !== '.').at(-1);
+  return dir ?? base;
 }
 
 // Ending these would crash the desktop session or the audio; the UI hides "End" for them too.
@@ -51,7 +70,7 @@ export function listProcesses() {
     const before = prev?.ticks.get(pid);
     const cpu = dt > 0 && before !== undefined ? ((p.ticks - before) / CLK_TCK / dt / NCPU) * 100 : 0;
     out.push({
-      pid, name: p.name, cmd: p.cmd, user: users.get(p.uid) ?? String(p.uid),
+      pid, name: p.name, app: p.app, cmd: p.cmd, user: users.get(p.uid) ?? String(p.uid),
       cpu: Math.max(0, Math.round(cpu * 10) / 10), memMb: Math.round(p.rssKb / 1024), threads: p.threads, mine: p.uid === MY_UID,
       protected: isProtected(p.name, p.cmd),
     });

@@ -1,7 +1,7 @@
 // Core: web UI + REST + WebSocket. Agents dial in on /agent (token); browsers log in and use /ws.
 //   env.ts bootstrap · db.ts SQLite + migrations · settings.ts sections · auth.ts login/sessions · audit.ts
 //   agents.ts agent hub · browsers.ts live WS + terminal relay · history.ts samples + rollups
-//   routes.ts REST · static.ts pages/files
+//   registry.ts registered PCs + tokens · routes.ts REST · static.ts pages/files
 // Run: AGENT_TOKEN=... node apps/core/src/main.ts  (the login password is created in the UI on first visit)
 import { createServer } from 'node:http';
 import { WebSocketServer } from 'ws';
@@ -9,6 +9,7 @@ import { logger } from '../../shared/log.ts';
 import { PORT, HOST, AGENT_TOKEN } from './env.ts';
 import { loggedIn, originOk, pruneSessions } from './auth.ts';
 import { onAgentSocket } from './agents.ts';
+import { agentForToken } from './registry.ts';
 import { onBrowserSocket } from './browsers.ts';
 import { rollup, prune } from './history.ts';
 import { api } from './routes.ts';
@@ -31,8 +32,12 @@ const server = createServer(async (req, res) => {
 const wss = new WebSocketServer({ noServer: true, maxPayload: 1 << 20 });
 server.on('upgrade', (req, sock, head) => {
   const url = new URL(req.url ?? '/', 'http://x');
-  if (url.pathname === '/agent' && req.headers.authorization === `Bearer ${AGENT_TOKEN}`) {
-    return wss.handleUpgrade(req, sock, head, onAgentSocket);
+  if (url.pathname === '/agent') {
+    const token = req.headers.authorization?.replace(/^Bearer /, '') ?? '';
+    const registered = token ? agentForToken(token) : null;
+    if (registered || token === AGENT_TOKEN) {
+      return wss.handleUpgrade(req, sock, head, (ws) => onAgentSocket(ws, registered));
+    }
   }
   if (url.pathname === '/ws' && loggedIn(req) && originOk(req)) {
     return wss.handleUpgrade(req, sock, head, onBrowserSocket);
