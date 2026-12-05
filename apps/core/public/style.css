@@ -118,6 +118,8 @@ h3 { font-family: 'Space Grotesk', sans-serif; font-size: 13px; letter-spacing: 
 .item .bar { max-width: 140px; }
 .item .fan-more { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; font-size: 12px; color: var(--muted); }
 .item .fan-more b { color: var(--fg); }
+.fix { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
+.fix code { font: 12px 'JetBrains Mono', monospace; background: var(--bg); color: var(--fg); border: var(--bw) solid var(--border); border-radius: var(--r); padding: 4px 6px; word-break: break-all; }
 .item .fan-more label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
 .item .fan-more .manual { display: inline-flex; gap: 8px; align-items: center; flex: 1; min-width: 220px; }
 .item .fan-more .manual input { flex: 1; }

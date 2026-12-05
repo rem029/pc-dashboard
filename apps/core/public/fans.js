@@ -33,7 +33,7 @@ const Fans = (() => {
   function renderWarn() {
     const w = $('#fanWarn');
     const managed = state.fans.filter((f) => f.profile);
-    if (!state.available.ok) { w.hidden = false; w.textContent = `Fan control unavailable: ${state.available.reason}`; }
+    if (!state.available.ok) { w.hidden = false; w.innerHTML = `Fan control unavailable: ${esc(state.available.reason)}${fixBox(state.available.fix)}`; }
     else if (managed.length) { w.hidden = false; w.textContent = `This app controls ${managed.map((f) => fanLabel(f.id)).join(' + ')}. Keep them "unmanaged" in CoolerControl, or the two will fight.`; }
     else w.hidden = true;
   }
@@ -47,15 +47,20 @@ const Fans = (() => {
     const opts = (cur) => `<option value="">Not managed (BIOS / CoolerControl)</option>` +
       `<option value="manual" ${cur === 'manual' ? 'selected' : ''}>Manual (slider)</option>` +
       Object.entries(state.config.profiles).map(([id, p]) => `<option value="${id}" ${id === cur ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
-    const calButton = (f) => cal?.fan === f.id
-      ? `<button class="small danger" data-calstop>Stop</button>`
-      : `<button class="small" data-cal="${f.id}" ${cal ? 'disabled' : ''}>Calibrate</button>`;
+    // Stop while a calibration/test runs on this fan, else Calibrate (allowed fans) and/or Test control (fan6).
+    const jobButtons = (f) => {
+      if (cal?.fan === f.id) return `<button class="small danger" data-calstop>Stop</button>`;
+      const busy = cal ? 'disabled' : '';
+      return (f.controllable && f.canCalibrate ? `<button class="small" data-cal="${f.id}" ${busy}>Calibrate</button>` : '') +
+        (f.allowSwitch && f.writable ? `<button class="small" data-test="${f.id}" ${busy}>Test control</button>` : '');
+    };
     $('#fanList').innerHTML = state.fans.map((f) => `
       <div class="item">
         <div class="name">${esc(fanLabel(f.id))}<small>${f.rpm ?? '–'} rpm · ${f.id === 'gpu' ? 'graphics card' : `header ${f.id.replace('fan', '')}`}</small></div>
         ${f.duty != null ? `<div class="bar"><i style="width:${f.duty}%"></i></div><div class="num">${pct(f.duty)}</div>` : ''}
-        ${f.controllable ? `<select data-fan="${f.id}">${opts(f.profile)}</select>${calButton(f)}` : `<span class="badge">read only</span>`}
-        ${f.controllable ? `<div class="fan-more">${fanDetails(f)}</div>` : ''}
+        ${f.controllable ? `<select data-fan="${f.id}">${opts(f.profile)}</select>` : `<span class="badge">read only</span>`}
+        ${f.id === 'gpu' ? '' : jobButtons(f)}
+        <div class="fan-more">${f.id === 'gpu' ? `<span>${esc(f.reason)}</span>` : fanDetails(f)}</div>
       </div>`).join('');
 
     for (const s of document.querySelectorAll('#fanList select')) {
@@ -95,21 +100,54 @@ const Fans = (() => {
         renderFans();
       };
     }
+    for (const b of document.querySelectorAll('#fanList [data-test]')) {
+      b.onclick = async () => {
+        const fan = b.dataset.test;
+        if (!confirm(`Test if ${fanLabel(fan)} can be controlled?\n\nIt runs at 100%, then 50% for a few seconds, then goes back to how it was. About 15 seconds.`)) return;
+        try { state = await cmd('fans.test', { fan }); } catch (e) { alert(e.message); }
+        renderFans();
+      };
+    }
+    for (const c of document.querySelectorAll('#fanList [data-allow]')) {
+      c.onchange = async () => {
+        const fan = c.dataset.allow;
+        if (c.checked && !confirm(`Allow this app to control ${fanLabel(fan)}?\nIt will never go below ${state.fans.find((f) => f.id === fan)?.floor}%. Nothing changes until you pick a profile for it.`)) { c.checked = false; c.blur(); return; }
+        const config = structuredClone(state.config);
+        (config.allow ??= {})[fan] = c.checked;
+        if (!c.checked) config.assign[fan] = null; // not allowed -> back to BIOS
+        c.blur();
+        await save(config);
+      };
+    }
     for (const b of document.querySelectorAll('#fanList [data-calstop]')) {
       b.onclick = async () => { state = await cmd('fans.calibrateStop'); renderFans(); };
     }
+  }
+
+  // A command the user has to run themselves (sudo), with a Copy button.
+  function fixBox(command) {
+    if (!command) return '';
+    return `<span class="fix"><code>${esc(command)}</code><button class="small" onclick="navigator.clipboard.writeText(this.previousElementSibling.textContent)">Copy</button></span>`;
   }
 
   // The line under a controllable fan: calibration status/result, manual slider, "spinning range" option.
   function fanDetails(f) {
     const cal = state.calibrating, c = f.calibration, opt = state.config.fans?.[f.id] ?? {};
     const parts = [];
-    if (cal?.fan === f.id) parts.push(`<b>Calibrating…</b> ${esc(cal.step)} · ${cal.rpm ?? '–'} rpm`);
-    else if (state.calError?.fan === f.id) parts.push(`<b>Calibration stopped:</b> ${esc(state.calError.message)}`);
-    if (c) {
+    if (cal?.fan === f.id) parts.push(`<b>${cal.kind === 'test' ? 'Testing control…' : 'Calibrating…'}</b> ${esc(cal.step)} · ${cal.rpm ?? '–'} rpm`);
+    else if (state.calError?.fan === f.id) parts.push(`<b>Stopped:</b> ${esc(state.calError.message)}`);
+    if (f.allowSwitch) {
+      const t = f.test;
+      if (!f.writable) parts.push(`<b>Needs a one-time sudo command</b> (gives your user write access, then reload this page):${fixBox(f.fix)}`);
+      else parts.push(!t ? 'Not tested yet' : `Test ${t.ok ? 'passed' : '<b>failed</b>'}: ${t.rpmFull} rpm at 100%, ${t.rpmHalf} rpm at 50%`);
+      parts.push(`<label><input type="checkbox" data-allow="${f.id}" ${f.controllable ? 'checked' : ''} ${t?.ok || f.controllable ? '' : 'disabled'}> Allow control</label>`);
+      if (f.controllable) parts.push(`Never below ${f.floor}% (may be the AIO pump)`);
+    }
+    const showCal = f.canCalibrate && f.controllable; // fan6 and not-allowed fans have no calibration line
+    if (showCal && c) {
       parts.push(`${c.stopPct === 0 ? 'Never stops (spins even at 0%)' : `Starts at ${c.startPct}% · stops below ${c.stopPct}%`} · max ${c.maxRpm} rpm · lowest speed used ${f.floor}%`);
       parts.push(`<label><input type="checkbox" data-scale="${f.id}" ${opt.scale ? 'checked' : ''}> Map 0–100% onto the spinning range</label>`);
-    } else if (cal?.fan !== f.id) {
+    } else if (showCal && cal?.fan !== f.id) {
       parts.push(`Not calibrated · lowest speed used ${f.floor}%`);
     }
     if (f.profile === 'manual') {

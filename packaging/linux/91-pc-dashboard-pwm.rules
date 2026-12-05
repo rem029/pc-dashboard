@@ -1,3 +1,0 @@
-# pc-dashboard: let the user (group rem029) drive the chassis (pwm2) and top (pwm4) fan headers.
-# fan6 (AIO pump/CPU) and everything else stay root-only.
-SUBSYSTEM=="hwmon", ATTR{name}=="nct6798", RUN+="/bin/sh -c 'cd /sys%p && chgrp rem029 pwm2 pwm2_enable pwm4 pwm4_enable && chmod g+w pwm2 pwm2_enable pwm4 pwm4_enable'"

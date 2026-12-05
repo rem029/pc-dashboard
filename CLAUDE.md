@@ -11,6 +11,12 @@ Full plan + decisions: `~/.plans/pc-web-dashboard.md` (read it first). PC contex
 - Tailnet only: bind `127.0.0.1`, publish with `tailscale serve` (never funnel, never 0.0.0.0). Runs as the user, no sudo.
 - Neubrutalism UI based on https://portfolio.rem029.com/ (tokens at the top of `apps/core/public/style.css`), dark + light (goodr.com style), mobile-first.
 - Don't start fan control on real fans or end processes without asking the user.
+- **Other people will use this app without Claude.** Anything that can't be done (a sensor/fan the driver won't let us control) or needs root (udev rule, sudo) must be explained **in the UI**: the reason in plain words + the exact command to run, with a Copy button (`fixBox()` in `fans.js`, `fix` field from the agent). The app itself never runs sudo. Ship such scripts in `packaging/linux/` (e.g. `install-fan-access.sh <user> fan2 fan4 [fan6]`).
+
+## Hardware limits found (2026-12-06)
+- fan2 + fan4: controllable (udev rule gives the user write access).
+- fan6 (AIO, maybe the pump): writable by the chip, but needs the udev rule (`install-fan-access.sh ... fan6`), then "Test control" must pass before "Allow control"; never below 50%, no calibration.
+- GPU fan (RX 9070, amdgpu): **can't be controlled**. `pwm1` is read-only, no `pwm1_enable`, `fan1_enable` gives EINVAL, no `gpu_od/fan_ctrl` (overdrive is off). Only path: kernel arg `amdgpu.ppfeaturemask=0xffffffff` + reboot, then write `gpu_od/fan_ctrl/fan_curve` (root). Not built.
 - Teach-first: say what a command does; the user likes to learn.
 
 ## Layout (phase 2 = "make it work", messy on purpose)
@@ -27,6 +33,6 @@ Full plan + decisions: `~/.plans/pc-web-dashboard.md` (read it first). PC contex
 - Screenshots without installing a browser: `playwright-core` in /tmp + `executablePath: /var/lib/flatpak/app/com.google.Chrome/current/active/files/extra/chrome`, args `--headless=new --no-sandbox`.
 
 ## Next
-1. ~~Test fan curve mode on real fans~~ passed 2026-12-06 (dashboard now controls fan2/fan4; CoolerControl leaves them unmanaged). Next: fan calibration + per-fan manual slider.
+1. ~~Test fan curve mode on real fans~~ passed 2026-12-06 (dashboard controls fan2/fan4; CoolerControl leaves them unmanaged). Built 2026-12-06, **not yet tried by the user**: calibration (fan2/fan4), manual slider, spinning-range mapping, fan6 Test control + Allow control (fan6 needs the sudo command shown in the UI first).
 2. Phase 3: clean architecture (modules/providers, settings schemas per module, rollups `samples_1m`, memory tuning: each process ~93 MB now, target total <100 MB idle-ish), then phases 4-9 per the plan.
 3. Open question: user mentioned "Impeccable" (design skill?), ask.

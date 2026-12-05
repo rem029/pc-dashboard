@@ -1,5 +1,8 @@
 // Agent: own fan control, CoolerControl-style: profiles (fixed / graph / mix) assigned per fan.
-// Controllable: nct6798 fan2 (chassis) + fan4 (top). fan6 (AIO pump/rad) and the GPU fan are read only.
+// Headers: nct6798 fan2 (chassis) + fan4 (top) are always allowed. fan6 (AIO) is read only until the user runs
+// "Test control" (100% -> 50% -> back, RPM must follow) and then turns on "Allow control" (config.allow.fan6).
+// fan6 never goes below PUMP_FLOOR and can't be calibrated (it may be the pump). The GPU fan can't be driven:
+// amdgpu has pwm1 read-only and no pwm1_enable on this RDNA4 card (only the overdrive fan curve, not built).
 // A fan with no profile is "not managed": we leave it alone (BIOS / CoolerControl keep control).
 //
 // Config (profiles + assignments) is saved locally in CONFIG_FILE, so fans keep their curve when core is down.
@@ -12,6 +15,7 @@
 // stops (= stop %), then up in 5% steps until it spins again (= start %). Result in CAL_FILE.
 // A fan can also be set to "manual" (assign = 'manual', duty in config.fans[fan].manual).
 import { readFileSync, writeFileSync, existsSync, unlinkSync, accessSync, mkdirSync, constants } from 'node:fs';
+import { userInfo } from 'node:os';
 import { hwmonByName } from './sensors.ts';
 
 export type Point = [number, number]; // [°C, %]
@@ -22,7 +26,8 @@ export type Profile =
 type Fn = 'standard' | 'smooth';
 type Source = keyof typeof SOURCES;
 type FanOpts = { manual?: number; scale?: boolean }; // scale = map 0-100% onto floor-100% (the range the fan spins in)
-type FanConfig = { profiles: Record<string, Profile>; assign: Record<string, string | null>; fans: Record<string, FanOpts> };
+type FanConfig = { profiles: Record<string, Profile>; assign: Record<string, string | null>; fans: Record<string, FanOpts>; allow: Record<string, boolean> };
+type TestResult = { at: string; ok: boolean; rpmFull: number; rpmHalf: number };
 type Calibration = { at: string; maxRpm: number; stopPct: number; startPct: number; points: [number, number][] }; // points: [%, rpm]
 
 // Temperature sources a graph profile can follow (read from the agent's 1 s sample).
@@ -35,10 +40,18 @@ export const SOURCES = {
 } as const;
 
 const SIO = hwmonByName('nct6798');
-const CONTROLLABLE = { fan2: 'Chassis (fan2)', fan4: 'Top (fan4)' } as Record<string, string>;
+const HEADERS = { fan2: 'Chassis (fan2)', fan4: 'Top (fan4)', fan6: 'AIO (fan6)' } as Record<string, string>;
+const ALWAYS_ALLOWED = ['fan2', 'fan4'];
+const PUMP_FLOOR = 50; // fan6 minimum %
+const GPU_REASON = 'The amdgpu driver has no manual fan control on this card (pwm1 is read-only). Only the overdrive fan curve (kernel option amdgpu.ppfeaturemask + reboot) could do it; not built.';
+// The sudo command that gives this user write access to these headers (the UI shows it, the user runs it).
+const ACCESS_SCRIPT = new URL('../../../packaging/linux/install-fan-access.sh', import.meta.url).pathname;
+const accessCommand = (fans: string[]) => `sudo ${ACCESS_SCRIPT} ${userInfo().username} ${fans.join(' ')}`;
+const allowed = (fan: string) => ALWAYS_ALLOWED.includes(fan) || (fan in HEADERS && config.allow[fan] === true);
 const CONFIG_DIR = `${process.env.HOME}/.config/pc-dashboard`;
 const CONFIG_FILE = `${CONFIG_DIR}/agent-fans.json`;
 const CAL_FILE = `${CONFIG_DIR}/agent-fans-cal.json`;
+const TEST_FILE = `${CONFIG_DIR}/agent-fans-test.json`;
 const STATE_FILE = `${process.env.XDG_RUNTIME_DIR ?? '/tmp'}/pc-dashboard-fans.json`;
 const HARD_FLOOR = 20, CPU_PANIC = 90, GPU_PANIC = 100;
 const CAL_STEP_MS = 4000; // how long each calibration step is held before reading the RPM
@@ -53,14 +66,17 @@ const DEFAULT_CONFIG: FanConfig = {
   },
   assign: { fan2: null, fan4: null },
   fans: {},
+  allow: {},
 };
 
+// Loaded before config: validate() checks tests (Allow control needs a passed test).
+let calibration: Record<string, Calibration> = loadJson(CAL_FILE);
+let tests: Record<string, TestResult> = loadJson(TEST_FILE);
 let config: FanConfig = loadConfig();
 const smoothed: Record<string, number> = {}; // fan -> current duty %
 let lastSample: any = null;
-let calibration: Record<string, Calibration> = loadCalibration();
-// The calibration that is running now (one fan at a time). abort is set by Stop or by the panic check.
-let calRun: { fan: string; step: string; pct: number; rpm: number | null; abort: string | null } | null = null;
+// The calibration or control test running now (one fan at a time). abort is set by Stop or by the panic check.
+let calRun: { fan: string; kind: 'calibration' | 'test'; step: string; pct: number; rpm: number | null; abort: string | null } | null = null;
 let calError: { fan: string; message: string } | null = null;
 
 const rd = (f: string) => readFileSync(`${SIO}/${f}`, 'utf8').trim();
@@ -75,17 +91,32 @@ function loadConfig(): FanConfig {
   }
 }
 
-function loadCalibration(): Record<string, Calibration> {
-  try { return existsSync(CAL_FILE) ? JSON.parse(readFileSync(CAL_FILE, 'utf8')) : {}; }
-  catch (e: any) { console.error(`[fans] bad ${CAL_FILE}, ignoring calibration: ${e.message}`); return {}; }
+function loadJson(file: string): Record<string, any> {
+  try { return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}; }
+  catch (e: any) { console.error(`[fans] bad ${file}, ignoring it: ${e.message}`); return {}; }
+}
+function saveJson(file: string, data: unknown) {
+  mkdirSync(CONFIG_DIR, { recursive: true });
+  writeFileSync(file, JSON.stringify(data, null, 2));
+}
+// Can this user write the fan's pwm files? (udev rule 91-pc-dashboard-pwm.rules)
+function writable(fan: string): boolean {
+  try { accessSync(`${SIO}/pwm${n(fan)}`, constants.W_OK); accessSync(`${SIO}/pwm${n(fan)}_enable`, constants.W_OK); return true; }
+  catch { return false; }
 }
 
 // Throws with a readable message if the config from the UI is wrong.
 function validate(c: any): FanConfig {
   if (!c || typeof c.profiles !== 'object' || typeof c.assign !== 'object') throw new Error('config needs profiles + assign');
-  c.fans ??= {}; // older config files have no per-fan options
+  c.fans ??= {}; // older config files have no per-fan options / allow list
+  c.allow ??= {};
+  for (const [fan, on] of Object.entries<any>(c.allow)) {
+    if (!(fan in HEADERS) || ALWAYS_ALLOWED.includes(fan)) throw new Error(`${fan}: no allow switch`);
+    if (typeof on !== 'boolean') throw new Error(`${fan}: allow must be true/false`);
+    if (on && !tests[fan]?.ok) throw new Error(`${fan}: run "Test control" first, it has to pass`);
+  }
   for (const [fan, o] of Object.entries<any>(c.fans)) {
-    if (!(fan in CONTROLLABLE)) throw new Error(`${fan} can't be controlled`);
+    if (!(fan in HEADERS)) throw new Error(`${fan} can't be controlled`);
     if (o.manual !== undefined && !(o.manual >= 0 && o.manual <= 100)) throw new Error(`${fan}: manual speed must be 0-100 %`);
     if (o.scale !== undefined && typeof o.scale !== 'boolean') throw new Error(`${fan}: scale must be true/false`);
   }
@@ -109,7 +140,8 @@ function validate(c: any): FanConfig {
     } else throw new Error(`profile ${id}: unknown type ${p.type}`);
   }
   for (const [fan, pid] of Object.entries(c.assign)) {
-    if (!(fan in CONTROLLABLE)) throw new Error(`${fan} can't be controlled`);
+    if (!(fan in HEADERS)) throw new Error(`${fan} can't be controlled`);
+    if (pid !== null && !(ALWAYS_ALLOWED.includes(fan) || c.allow[fan] === true)) throw new Error(`${fan}: turn on "Allow control" first`);
     if (pid !== null && pid !== 'manual' && !(String(pid) in c.profiles)) throw new Error(`${fan}: profile ${pid} doesn't exist`);
   }
   return c as FanConfig;
@@ -141,6 +173,7 @@ function profileDuty(id: string, s: any): number | null {
 // Lowest % a fan may run at: just above where it stops and at least where it starts again,
 // so it never stalls. Not calibrated -> HARD_FLOOR.
 function floorOf(fan: string): number {
+  if (fan === 'fan6') return PUMP_FLOOR;
   const c = calibration[fan];
   return c ? Math.min(60, Math.max(10, c.startPct, c.stopPct + 5)) : HARD_FLOOR;
 }
@@ -190,17 +223,12 @@ function giveBack(fan: string, why: string) {
 const giveBackAll = (why: string) => { for (const fan of Object.keys(readSaved())) giveBack(fan, why); };
 
 // ---------- public ----------
-export function fansAvailable(): { ok: boolean; reason?: string } {
+export function fansAvailable(): { ok: boolean; reason?: string; fix?: string } {
   if (!SIO) return { ok: false, reason: 'nct6798 hwmon not found' };
-  try {
-    for (const fan of Object.keys(CONTROLLABLE)) {
-      accessSync(`${SIO}/pwm${n(fan)}`, constants.W_OK);
-      accessSync(`${SIO}/pwm${n(fan)}_enable`, constants.W_OK);
-    }
-    return { ok: true };
-  } catch {
-    return { ok: false, reason: 'no write access to pwm2/pwm4 (udev rule 91-pc-dashboard-pwm.rules missing)' };
+  if (!ALWAYS_ALLOWED.every(writable)) {
+    return { ok: false, reason: `no write access to ${ALWAYS_ALLOWED.join('/')} (needs a udev rule, run once)`, fix: accessCommand(ALWAYS_ALLOWED) };
   }
+  return { ok: true };
 }
 
 export function setFanConfig(next: any) {
@@ -209,9 +237,9 @@ export function setFanConfig(next: any) {
     const a = fansAvailable();
     if (!a.ok) throw new Error(a.reason);
   }
+  for (const [fan, pid] of Object.entries(c.assign)) if (pid && !writable(fan)) throw new Error(`${fan}: no write access (udev rule)`);
   config = c;
-  mkdirSync(CONFIG_DIR, { recursive: true });
-  writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2));
+  saveJson(CONFIG_FILE, config);
   for (const [fan, pid] of Object.entries(config.assign)) if (!pid && calRun?.fan !== fan) giveBack(fan, 'unassigned');
   console.log('[fans] config saved', config.assign);
   return fanState();
@@ -246,17 +274,19 @@ export function fanState() {
   const pwmPct = (k: string) => { try { return Math.round(Number(rd(`pwm${k}`)) / 2.55); } catch { return null; } };
   const rpm = (k: string) => { try { return Number(rd(`fan${k}_input`)); } catch { return null; } };
   const fans = [
-    ...Object.entries(CONTROLLABLE).map(([id, label]) => ({
-      id, label, controllable: true, profile: config.assign[id] ?? null, rpm: SIO ? rpm(n(id)) : null, duty: SIO ? pwmPct(n(id)) : null,
+    ...Object.entries(HEADERS).map(([id, label]) => ({
+      id, label, controllable: allowed(id), profile: config.assign[id] ?? null, rpm: SIO ? rpm(n(id)) : null, duty: SIO ? pwmPct(n(id)) : null,
       floor: floorOf(id), calibration: calibration[id] ?? null,
+      allowSwitch: !ALWAYS_ALLOWED.includes(id), writable: SIO ? writable(id) : false, test: tests[id] ?? null, canCalibrate: id !== 'fan6',
+      // rewrites the whole rule, so it lists the always-allowed fans too
+      fix: SIO && !writable(id) ? accessCommand([...new Set([...ALWAYS_ALLOWED, id])]) : null,
     })),
-    { id: 'fan6', label: 'AIO (fan6)', controllable: false, profile: null, rpm: SIO ? rpm('6') : null, duty: SIO ? pwmPct('6') : null },
-    { id: 'gpu', label: 'GPU (card)', controllable: false, profile: null, rpm: s.fans?.gpu ?? null, duty: null },
+    { id: 'gpu', label: 'GPU (card)', controllable: false, profile: null, rpm: s.fans?.gpu ?? null, duty: null, reason: GPU_REASON },
   ];
   const temps = Object.fromEntries(Object.entries(SOURCES).map(([k, v]) => [k, v.get(s) ?? null]));
   const outputs = Object.fromEntries(Object.keys(config.profiles).map((id) => [id, profileDuty(id, s)]));
   const sources = Object.fromEntries(Object.entries(SOURCES).map(([k, v]) => [k, v.label]));
-  const calibrating = calRun && { fan: calRun.fan, step: calRun.step, pct: calRun.pct, rpm: calRun.rpm };
+  const calibrating = calRun && { fan: calRun.fan, kind: calRun.kind, step: calRun.step, pct: calRun.pct, rpm: calRun.rpm };
   return { available: fansAvailable(), fans, config, temps, outputs, sources, hardFloor: HARD_FLOOR, calibrating, calError };
 }
 
@@ -265,26 +295,44 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // Starts in the background; the UI follows it through fanState().calibrating.
 export function startCalibration(fan: string) {
-  if (!(fan in CONTROLLABLE)) throw new Error(`${fan} can't be calibrated`);
-  if (calRun) throw new Error(`already calibrating ${calRun.fan}`);
+  if (!allowed(fan) || fan === 'fan6') throw new Error(`${fan} can't be calibrated`);
+  return runJob(fan, 'calibration', async () => {
+    const c = await calibrate(fan);
+    calibration[fan] = c;
+    saveJson(CAL_FILE, calibration);
+    console.log(`[fans] calibrated ${fan}`, { maxRpm: c.maxRpm, stopPct: c.stopPct, startPct: c.startPct });
+  });
+}
+
+// Quick check that a header really obeys: 100% then 50%, the RPM must drop by more than 15%.
+// Allowed on headers that aren't allowed yet (that's the point); needs write access.
+export function startControlTest(fan: string) {
+  if (!(fan in HEADERS)) throw new Error(`${fan} is not a fan header`);
+  if (!writable(fan)) throw new Error(`${fan}: no write access yet (udev rule)`);
+  return runJob(fan, 'test', async () => {
+    const t = await controlTest(fan);
+    tests[fan] = t;
+    saveJson(TEST_FILE, tests);
+    console.log(`[fans] control test ${fan}`, t);
+    if (!t.ok) throw new Error(`RPM didn't follow (${t.rpmFull} rpm at 100%, ${t.rpmHalf} rpm at 50%)`);
+  });
+}
+
+// Runs a calibration / test in the background; the UI follows it through fanState().calibrating.
+function runJob(fan: string, kind: 'calibration' | 'test', job: () => Promise<void>) {
+  if (calRun) throw new Error(`busy with ${calRun.kind} of ${calRun.fan}`);
   const a = fansAvailable();
   if (!a.ok) throw new Error(a.reason);
   takeOver(fan); // saves the original state first, so Ctrl+C / crash restores it
-  calRun = { fan, step: 'Starting', pct: 100, rpm: null, abort: null };
+  calRun = { fan, kind, step: 'Starting', pct: 100, rpm: null, abort: null };
   calError = null;
-  console.log(`[fans] calibrating ${fan}`);
-  calibrate(fan)
-    .then((c) => {
-      calibration[fan] = c;
-      mkdirSync(CONFIG_DIR, { recursive: true });
-      writeFileSync(CAL_FILE, JSON.stringify(calibration, null, 2));
-      console.log(`[fans] calibrated ${fan}`, { maxRpm: c.maxRpm, stopPct: c.stopPct, startPct: c.startPct });
-    })
-    .catch((e) => { calError = { fan, message: e.message }; console.error(`[fans] calibration of ${fan} stopped: ${e.message}`); })
+  console.log(`[fans] ${kind} of ${fan} started`);
+  job()
+    .catch((e) => { calError = { fan, message: e.message }; console.error(`[fans] ${kind} of ${fan} stopped: ${e.message}`); })
     .finally(() => {
-      smoothed[fan] = calRun?.pct ?? 100; // the normal loop continues from where calibration left the fan
+      smoothed[fan] = calRun?.pct ?? 100; // the normal loop continues from where the job left the fan
       calRun = null;
-      if (!config.assign[fan]) giveBack(fan, 'calibration finished'); // was not managed -> back to BIOS
+      if (!config.assign[fan]) giveBack(fan, `${kind} finished`); // was not managed -> back to BIOS
     });
   return fanState();
 }
@@ -294,25 +342,34 @@ export function stopCalibration() {
   return fanState();
 }
 
+// Set a %, wait, read the RPM. Checks for Stop / too hot before and after the wait.
+async function hold(fan: string, step: string, pct: number, ms = CAL_STEP_MS) {
+  if (calRun!.abort) throw new Error(calRun!.abort);
+  Object.assign(calRun!, { step, pct });
+  wr(`pwm${n(fan)}`, Math.round(pct * 2.55));
+  await sleep(ms);
+  if (calRun!.abort) throw new Error(calRun!.abort);
+  calRun!.rpm = Number(rd(`fan${n(fan)}_input`));
+  return calRun!.rpm;
+}
+
+async function controlTest(fan: string): Promise<TestResult> {
+  const rpmFull = await hold(fan, 'Full speed', 100, 6000);
+  const rpmHalf = await hold(fan, 'Half speed', 50, 6000);
+  await hold(fan, 'Back to full', 100, 3000);
+  return { at: new Date().toISOString(), ok: rpmFull > 0 && rpmHalf < rpmFull * 0.85, rpmFull, rpmHalf };
+}
+
 async function calibrate(fan: string): Promise<Calibration> {
-  // Set a %, wait, read the RPM. Checks for Stop / too hot before and after the wait.
-  const hold = async (step: string, pct: number, ms = CAL_STEP_MS) => {
-    if (calRun!.abort) throw new Error(calRun!.abort);
-    Object.assign(calRun!, { step, pct });
-    wr(`pwm${n(fan)}`, Math.round(pct * 2.55));
-    await sleep(ms);
-    if (calRun!.abort) throw new Error(calRun!.abort);
-    calRun!.rpm = Number(rd(`fan${n(fan)}_input`));
-    return calRun!.rpm;
-  };
+  const hold_ = (step: string, pct: number, ms?: number) => hold(fan, step, pct, ms);
   const points: [number, number][] = [];
-  const maxRpm = await hold('Full speed', 100, 6000);
+  const maxRpm = await hold_('Full speed', 100, 6000);
   if (!maxRpm) throw new Error('no RPM reading at 100% - is a fan connected to this header?');
   points.push([100, maxRpm]);
 
   let stopPct = 0, stopped = false; // stopPct = lowest % that still spins
   for (let p = 95; p >= 0; p -= 5) {
-    const r = await hold(`Going down: ${p}%`, p);
+    const r = await hold_(`Going down: ${p}%`, p);
     points.push([p, r]);
     if (r === 0) { stopped = true; break; }
     stopPct = p;
@@ -320,9 +377,9 @@ async function calibrate(fan: string): Promise<Calibration> {
 
   let startPct = 0; // lowest % that starts a stopped fan
   if (stopped) {
-    await hold('Letting it stop fully', 0);
+    await hold_('Letting it stop fully', 0);
     for (let p = 5; p <= 100; p += 5) {
-      if ((await hold(`Going up: ${p}%`, p)) > 0) { startPct = p; break; }
+      if ((await hold_(`Going up: ${p}%`, p)) > 0) { startPct = p; break; }
     }
   }
   points.sort((a, b) => a[0] - b[0]);

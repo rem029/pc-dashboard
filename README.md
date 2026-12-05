@@ -16,7 +16,7 @@ Node 26 runs the `.ts` files directly (no build). `npm install` once.
 | Fans (nct6798 pwm2/pwm4) | `node poc/fans.ts` (dry run) / `--write 60` / `--restore` | OK: 60 s real write (≈37% at idle, fans followed), original mode 5 (BIOS auto) restored, state file removed. Not yet tested under load or with kill -9 + `--restore` |
 
 ### Fan write test setup
-1. `sudo cp packaging/linux/91-pc-dashboard-pwm.rules /etc/udev/rules.d/ && sudo udevadm control --reload && sudo udevadm trigger -s hwmon`
+1. `sudo packaging/linux/install-fan-access.sh $USER fan2 fan4` (add `fan6` to allow the AIO header; the Fans page shows this command when it's needed)
 2. CoolerControl UI → fan2 + fan4 → set to unmanaged (only one controller at a time).
 3. `node poc/fans.ts --write 60`. Ctrl+C or time-up restores the original mode. After `kill -9`: `node poc/fans.ts --restore`.
 4. Afterwards: put fan2/fan4 back on the "Case fans (max CPU/GPU)" profile in CoolerControl.
