@@ -16,7 +16,7 @@ Node 26 runs the `.ts` files directly (no build). `npm install` once.
 | Fans (nct6798 pwm2/pwm4) | `node poc/fans.ts` (dry run) / `--write 60` / `--restore` | OK: 60 s real write (≈37% at idle, fans followed), original mode 5 (BIOS auto) restored, state file removed. Not yet tested under load or with kill -9 + `--restore` |
 
 ### Fan write test setup
-1. `sudo packaging/linux/install-fan-access.sh $USER fan2 fan4` (add `fan6` to allow the AIO header; the Fans page shows this command when it's needed)
+1. `sudo packaging/linux/install-fan-access.sh $USER nct6798 2 4` (phase 3 syntax: chip + header numbers; the Fans page shows the exact command when it's needed)
 2. CoolerControl UI → fan2 + fan4 → set to unmanaged (only one controller at a time).
 3. `node poc/fans.ts --write 60`. Ctrl+C or time-up restores the original mode. After `kill -9`: `node poc/fans.ts --restore`.
 4. Afterwards: put fan2/fan4 back on the "Case fans (max CPU/GPU)" profile in CoolerControl.
@@ -32,3 +32,10 @@ Bootstrap config: `~/.config/pc-dashboard/dev.env` (mode 600: `AGENT_TOKEN`, `AL
 Remote (tailnet only): `tailscale serve --bg --https=8300 http://127.0.0.1:8300` → https://bazzite-desktop.tailbebe9d.ts.net:8300 (off: `tailscale serve --https=8300 off`).
 
 Tested 2026-12-05: login, live samples, history, actions, terminal relay (local + over the tailnet with wss), Origin check, REST command allow-list. Core ~93 MB / agent ~87 MB RSS, <0.5% CPU. **Fan curve mode not tested yet** (needs fan2/fan4 unmanaged in CoolerControl).
+
+## Phase 3: architecture (2026-12-06)
+Same features, rebuilt as modules with typed contracts. Details and layout: `CLAUDE.md`.
+- Agent modules (`apps/agent/src/modules/<id>/`): sensors, fans, processes, terminal, actions, remote (slot). Fan headers, fans and drives are found automatically (nothing PC-specific in code).
+- Core split into small files; settings sections with schemas (the Settings tab is built from them), SQLite migrations, per-minute history averages for long ranges.
+- `npm run check` (TypeScript), `npm test` (fan safety rules, settings validation, averages).
+- Test without touching the real fans: `AGENT_FANS_READONLY=1` (never writes pwm, never touches the fail-safe file).

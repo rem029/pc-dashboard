@@ -10,7 +10,7 @@ const Procs = (() => {
   function open() {
     refresh();
     clearInterval(timer);
-    timer = setInterval(() => { if ($('#tab-processes').hidden) clearInterval(timer); else refresh(); }, (appCfg.processesRefreshSec ?? 2) * 1000);
+    timer = setInterval(() => { if ($('#tab-processes').hidden) clearInterval(timer); else refresh(); }, (coreCfg.processes?.refreshSec ?? 2) * 1000);
   }
 
   async function refresh() {

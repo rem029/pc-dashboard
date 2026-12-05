@@ -1,19 +1,57 @@
 // Settings tab. Rule: every service has a section here.
-//   "this device" = saved in the browser (theme, chart layout)
-//   "all devices" = saved in core's SQLite (app = core services, ui.* = display choices)
+//   "this device"  = saved in the browser (theme, chart layout)
+//   "all devices"  = core services, saved in core's SQLite
+//   "PC: <name>"   = an agent's module settings (stored by core, pushed to that PC)
+// Service cards are built from the schemas in GET /api/settings: a new service only has to declare its schema.
 const Settings = (() => {
   async function open() {
     renderDevice();
     try {
-      appCfg = await api('/api/settings/app');
-      const f = $('#setApp');
-      for (const el of f.elements) {
-        if (!el.name) continue;
-        if (el.type === 'checkbox') el.checked = !!appCfg[el.name];
-        else el.value = appCfg[el.name];
-      }
+      const all = await api('/api/settings');
+      const cards = [
+        ...all.core.map((c) => card(c.section, c.values, 'all devices', `/api/settings/core/${c.section.id}`)),
+        ...all.agents.flatMap((a) => a.sections.map((c) =>
+          card(c.section, c.values, `PC: ${a.agentId}`, `/api/settings/agent/${encodeURIComponent(a.agentId)}/${c.section.id}`))),
+      ];
+      $('#setServices').replaceChildren(...cards);
       await renderActions();
-    } catch (e) { $('#appMsg').textContent = e.message; }
+    } catch (e) { $('#setServices').textContent = e.message; }
+  }
+
+  // ---------- one service section ----------
+  function input(f, v) {
+    const id = `set-${f.key}-${Math.random().toString(36).slice(2, 7)}`;
+    const help = f.help ? `<small class="hint">${esc(f.help)}</small>` : '';
+    if (f.type === 'bool') return `<label class="row" style="margin:0"><input name="${f.key}" type="checkbox" ${v ? 'checked' : ''}> ${esc(f.label)}</label>${help}`;
+    let el;
+    if (f.type === 'int') el = `<input id="${id}" name="${f.key}" type="number" min="${f.min}" max="${f.max}" step="1" value="${v}">`;
+    else if (f.type === 'enum') el = `<select id="${id}" name="${f.key}">${f.options.map((o) => `<option value="${esc(o.value)}" ${o.value === v ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select>`;
+    else el = `<input id="${id}" name="${f.key}" type="text" maxlength="${f.maxLength}" value="${esc(v)}">`;
+    return `<label class="field" for="${id}">${esc(f.label)}${f.unit ? ` (${esc(f.unit)})` : ''} ${el}</label>${help}`;
+  }
+
+  function card(section, values, badge, url) {
+    const form = document.createElement('form');
+    form.className = 'card';
+    form.innerHTML = `<div class="card-h"><h2>${esc(section.title)}</h2><span class="badge">${esc(badge)}</span></div>
+      ${section.help ? `<p class="hint" style="margin-top:0">${esc(section.help)}</p>` : ''}
+      ${section.fields.map((f) => input(f, values[f.key])).join('')}
+      <div class="row"><button class="primary">Save</button><span class="hint msg"></span></div>`;
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const next = {};
+      for (const f of section.fields) {
+        const el = form.elements[f.key];
+        next[f.key] = f.type === 'bool' ? el.checked : f.type === 'int' ? Number(el.value) : el.value;
+      }
+      const msg = form.querySelector('.msg');
+      try {
+        await api(url, { method: 'PUT', body: JSON.stringify(next) });
+        msg.textContent = 'Saved.';
+        loadCoreSettings();
+      } catch (err) { msg.textContent = err.message; }
+    };
+    return form;
   }
 
   // ---------- this device ----------
@@ -29,20 +67,6 @@ const Settings = (() => {
       b.onclick = (e) => { e.preventDefault(); setView(b.dataset.v); renderDevice(); };
     }
   }
-
-  // ---------- services (core) ----------
-  $('#setApp').onsubmit = async (e) => {
-    e.preventDefault();
-    const next = {};
-    for (const el of e.target.elements) {
-      if (!el.name) continue;
-      next[el.name] = el.type === 'checkbox' ? el.checked : Number(el.value);
-    }
-    try {
-      appCfg = await api('/api/settings/app', { method: 'PUT', body: JSON.stringify(next) });
-      $('#appMsg').textContent = 'Saved.';
-    } catch (err) { $('#appMsg').textContent = err.message; }
-  };
 
   // ---------- account ----------
   $('#setAccount').onsubmit = async (e) => {

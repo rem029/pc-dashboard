@@ -8,6 +8,7 @@ const Fans = (() => {
   let draft = null;   // edited copy of that profile
   let selPoint = -1;  // selected graph point
   let timer = null;
+  let showEmpty = false; // headers at 0 rpm that this app doesn't drive are hidden unless asked
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   const pct = (v) => (v == null ? '–' : `${Math.round(v)}%`);
 
@@ -32,9 +33,8 @@ const Fans = (() => {
 
   function renderWarn() {
     const w = $('#fanWarn');
-    const managed = state.fans.filter((f) => f.profile);
     if (!state.available.ok) { w.hidden = false; w.innerHTML = `Fan control unavailable: ${esc(state.available.reason)}${fixBox(state.available.fix)}`; }
-    else if (managed.length) { w.hidden = false; w.textContent = `This app controls ${managed.map((f) => fanLabel(f.id)).join(' + ')}. Keep them "unmanaged" in CoolerControl, or the two will fight.`; }
+    else if (state.readOnly) { w.hidden = false; w.textContent = 'Test mode (AGENT_FANS_READONLY): nothing is written to the fans.'; }
     else w.hidden = true;
   }
 
@@ -44,30 +44,34 @@ const Fans = (() => {
     const a = document.activeElement;
     if (a && $('#fanList').contains(a) && a.matches('input, select')) return;
     const cal = state.calibrating;
-    const opts = (cur) => `<option value="">Not managed (BIOS / CoolerControl)</option>` +
+    const opts = (cur) => `<option value="">Not managed (BIOS)</option>` +
       `<option value="manual" ${cur === 'manual' ? 'selected' : ''}>Manual (slider)</option>` +
       Object.entries(state.config.profiles).map(([id, p]) => `<option value="${id}" ${id === cur ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
-    // Stop while a calibration/test runs on this fan, else Calibrate (allowed fans) and/or Test control (fan6).
+    // Stop while a calibration/test runs on this fan, else Calibrate (allowed fans) and/or Test control.
     const jobButtons = (f) => {
       if (cal?.fan === f.id) return `<button class="small danger" data-calstop>Stop</button>`;
       const busy = cal ? 'disabled' : '';
       return (f.controllable && f.canCalibrate ? `<button class="small" data-cal="${f.id}" ${busy}>Calibrate</button>` : '') +
-        (f.allowSwitch && f.writable ? `<button class="small" data-test="${f.id}" ${busy}>Test control</button>` : '');
+        (f.allowSwitch && f.writable && !f.controllable ? `<button class="small" data-test="${f.id}" ${busy}>Test control</button>` : '');
     };
-    $('#fanList').innerHTML = state.fans.map((f) => `
+    const isEmpty = (f) => f.id !== 'gpu' && !f.rpm && !f.controllable && !f.profile;
+    const empty = state.fans.filter(isEmpty);
+    $('#fanList').innerHTML = state.fans.filter((f) => showEmpty || !isEmpty(f)).map((f) => `
       <div class="item">
-        <div class="name">${esc(fanLabel(f.id))}<small>${f.rpm ?? '–'} rpm · ${f.id === 'gpu' ? 'graphics card' : `header ${f.id.replace('fan', '')}`}</small></div>
+        <div class="name">${esc(fanLabel(f.id))}<small>${f.rpm ?? '–'} rpm · ${esc(f.header)}</small></div>
         ${f.duty != null ? `<div class="bar"><i style="width:${f.duty}%"></i></div><div class="num">${pct(f.duty)}</div>` : ''}
         ${f.controllable ? `<select data-fan="${f.id}">${opts(f.profile)}</select>` : `<span class="badge">read only</span>`}
         ${f.id === 'gpu' ? '' : jobButtons(f)}
         <div class="fan-more">${f.id === 'gpu' ? `<span>${esc(f.reason)}</span>` : fanDetails(f)}</div>
-      </div>`).join('');
+      </div>`).join('') +
+      (empty.length ? `<button class="small" id="fanEmpty">${showEmpty ? 'Hide' : 'Show'} ${empty.length} empty header${empty.length > 1 ? 's' : ''} (0 rpm)</button>` : '');
+    if ($('#fanEmpty')) $('#fanEmpty').onclick = () => { showEmpty = !showEmpty; renderFans(); };
 
     for (const s of document.querySelectorAll('#fanList select')) {
       s.onchange = async () => {
         const pid = s.value || null, fan = s.dataset.fan;
         const what = pid === 'manual' ? 'manual speed' : `"${state.config.profiles[pid]?.name}"`;
-        if (pid && !confirm(`Let this app drive ${fan} with ${what}?\nSet it to unmanaged in CoolerControl first.`)) { s.blur(); renderFans(); return; }
+        if (pid && !confirm(`Let this app drive ${fanLabel(fan)} with ${what}?`)) { s.blur(); renderFans(); return; }
         const config = structuredClone(state.config);
         config.assign[fan] = pid;
         if (pid === 'manual') (config.fans[fan] ??= {}).manual ??= state.fans.find((f) => f.id === fan)?.duty ?? 50;
@@ -108,6 +112,14 @@ const Fans = (() => {
         renderFans();
       };
     }
+    for (const c of document.querySelectorAll('#fanList [data-pump]')) {
+      c.onchange = async () => {
+        const config = structuredClone(state.config);
+        (config.fans[c.dataset.pump] ??= {}).pump = c.checked;
+        c.blur();
+        await save(config);
+      };
+    }
     for (const c of document.querySelectorAll('#fanList [data-allow]')) {
       c.onchange = async () => {
         const fan = c.dataset.allow;
@@ -139,11 +151,11 @@ const Fans = (() => {
     if (f.allowSwitch) {
       const t = f.test;
       if (!f.writable) parts.push(`<b>Needs a one-time sudo command</b> (gives your user write access, then reload this page):${fixBox(f.fix)}`);
-      else parts.push(!t ? 'Not tested yet' : `Test ${t.ok ? 'passed' : '<b>failed</b>'}: ${t.rpmFull} rpm at 100%, ${t.rpmHalf} rpm at 50%`);
+      else parts.push(!t ? 'Not tested yet' : t.note ? `Test passed (${esc(t.note)})` : `Test ${t.ok ? 'passed' : '<b>failed</b>'}: ${t.rpmFull} rpm at 100%, ${t.rpmHalf} rpm at 50%`);
       parts.push(`<label><input type="checkbox" data-allow="${f.id}" ${f.controllable ? 'checked' : ''} ${t?.ok || f.controllable ? '' : 'disabled'}> Allow control</label>`);
-      if (f.controllable) parts.push(`Never below ${f.floor}% (may be the AIO pump)`);
+      parts.push(`<label><input type="checkbox" data-pump="${f.id}" ${f.pump ? 'checked' : ''}> Pump (never below ${state.pumpFloor}%, no calibration)</label>`);
     }
-    const showCal = f.canCalibrate && f.controllable; // fan6 and not-allowed fans have no calibration line
+    const showCal = f.canCalibrate && f.controllable; // pumps and not-allowed fans have no calibration line
     if (showCal && c) {
       parts.push(`${c.stopPct === 0 ? 'Never stops (spins even at 0%)' : `Starts at ${c.startPct}% · stops below ${c.stopPct}%`} · max ${c.maxRpm} rpm · lowest speed used ${f.floor}%`);
       parts.push(`<label><input type="checkbox" data-scale="${f.id}" ${opt.scale ? 'checked' : ''}> Map 0–100% onto the spinning range</label>`);

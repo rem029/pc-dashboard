@@ -1,0 +1,131 @@
+// REST API. Public: /api/auth, /api/login, /api/setup, /api/logout. Everything else needs a session,
+// and every non-GET needs our own Origin. Errors: HttpError -> its status, anything else -> 500 (logged).
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { BROWSER_COMMANDS, QUIET_COMMANDS } from '../../shared/protocol.ts';
+import { json, readBody, clientIp, HttpError } from './http.ts';
+import { hasPassword, setPassword, checkPassword, tryLogin, newSession, endSession, endAllSessions, loggedIn, originOk, MIN_PASSWORD } from './auth.ts';
+import { audit } from './audit.ts';
+import { CORE_SECTIONS, core, saveCore, getJSON, setJSON, agentValues } from './settings.ts';
+import { agentList, agentSections, command, saveAgentSettings } from './agents.ts';
+import { history } from './history.ts';
+
+type Ctx = { req: IncomingMessage; res: ServerResponse; url: URL; params: string[] };
+type Route = { method: string; path: RegExp; public?: boolean; run: (c: Ctx) => Promise<unknown> | unknown };
+
+const ok = { ok: true };
+const str = (v: unknown, what: string) => {
+  if (typeof v !== 'string') throw new HttpError(400, `${what} missing`);
+  return v;
+};
+
+const ROUTES: Route[] = [
+  // ---------- login ----------
+  { method: 'GET', path: /^\/api\/auth$/, public: true, run: ({ req }) => ({ loggedIn: loggedIn(req), setup: !hasPassword(), minPassword: MIN_PASSWORD }) },
+  {
+    method: 'POST', path: /^\/api\/login$/, public: true, run: async ({ req, res }) => {
+      if (!hasPassword()) throw new HttpError(409, 'no password yet, create one first');
+      const err = tryLogin((await readBody(req)).password);
+      audit('web', err ? 'login.fail' : 'login.ok', clientIp(req));
+      if (err) throw new HttpError(err.startsWith('too many') ? 429 : 401, err);
+      newSession(req, res);
+      return ok;
+    },
+  },
+  {
+    // First visit only: create the password. Refused once one exists.
+    method: 'POST', path: /^\/api\/setup$/, public: true, run: async ({ req, res }) => {
+      if (hasPassword()) throw new HttpError(409, 'password already set, log in instead');
+      if (!originOk(req)) throw new HttpError(403, 'bad origin');
+      try { setPassword(str((await readBody(req)).password, 'password')); } catch (e: any) { throw new HttpError(400, e.message); }
+      newSession(req, res);
+      audit('web', 'password.created', clientIp(req));
+      return ok;
+    },
+  },
+  { method: 'POST', path: /^\/api\/logout$/, public: true, run: ({ req, res }) => { endSession(req, res); return ok; } },
+
+  // ---------- account ----------
+  {
+    method: 'POST', path: /^\/api\/password$/, run: async ({ req, res }) => {
+      const { current, next } = await readBody(req);
+      if (!checkPassword(current)) throw new HttpError(401, 'current password is wrong');
+      try { setPassword(str(next, 'new password')); } catch (e: any) { throw new HttpError(400, e.message); }
+      endAllSessions();      // log out every device ...
+      newSession(req, res);  // ... except this one
+      audit('web', 'password.changed');
+      return ok;
+    },
+  },
+  { method: 'POST', path: /^\/api\/sessions\/logout-all$/, run: () => { endAllSessions(); audit('web', 'sessions.logout_all'); return ok; } },
+
+  // ---------- settings ----------
+  {
+    // Every section with its schema + values: core services, then each online agent's modules.
+    method: 'GET', path: /^\/api\/settings$/, run: () => ({
+      core: CORE_SECTIONS.map((s) => ({ section: s, values: core(s.id as any) })),
+      agents: agentList().map((a) => ({ agentId: a.id, sections: agentSections(a.id).map((s) => ({ section: s, values: agentValues(a.id, s) })) })),
+    }),
+  },
+  {
+    method: 'PUT', path: /^\/api\/settings\/core\/(\w+)$/, run: async ({ req, params }) => {
+      let v;
+      try { v = saveCore(params[0], await readBody(req)); } catch (e: any) { throw new HttpError(400, e.message); }
+      audit('web', 'settings.save', `core:${params[0]} ${JSON.stringify(v)}`);
+      return v;
+    },
+  },
+  {
+    method: 'PUT', path: /^\/api\/settings\/agent\/([^/]+)\/(\w+)$/, run: async ({ req, params }) => {
+      const agentId = decodeURIComponent(params[0]);
+      let v;
+      try { v = await saveAgentSettings(agentId, params[1], await readBody(req)); } catch (e: any) { throw new HttpError(400, e.message); }
+      audit('web', 'settings.save', `agent:${agentId}:${params[1]} ${JSON.stringify(v)}`);
+      return v;
+    },
+  },
+  // Display choices (fan/drive names, hidden actions): any JSON, shared by all devices.
+  { method: 'GET', path: /^\/api\/settings\/(ui\.[\w-]{1,40})$/, run: ({ params }) => getJSON(params[0]) },
+  {
+    method: 'PUT', path: /^\/api\/settings\/(ui\.[\w-]{1,40})$/, run: async ({ req, params }) => {
+      const v = await readBody(req);
+      setJSON(params[0], v);
+      audit('web', 'settings.save', `${params[0]} ${JSON.stringify(v)}`);
+      return ok;
+    },
+  },
+
+  // ---------- agents ----------
+  { method: 'GET', path: /^\/api\/agents$/, run: () => agentList() },
+  {
+    // ?agent=..&minutes=60 -> about 300 points, evenly spaced
+    method: 'GET', path: /^\/api\/history$/, run: ({ url }) =>
+      history(url.searchParams.get('agent') ?? '', Number(url.searchParams.get('minutes') ?? 60) || 60),
+  },
+  {
+    method: 'POST', path: /^\/api\/agents\/([^/]+)\/command$/, run: async ({ req, params }) => {
+      const agentId = decodeURIComponent(params[0]);
+      const { type, payload } = await readBody(req);
+      if (!(BROWSER_COMMANDS as readonly string[]).includes(type)) throw new HttpError(400, `command ${type} not allowed`);
+      if (!QUIET_COMMANDS.includes(type)) audit('web', type, `${agentId} ${JSON.stringify(payload ?? {})}`);
+      try { return { result: await command(agentId, type, payload ?? {}) }; }
+      catch (e: any) { throw new HttpError(502, e.message); }
+    },
+  },
+];
+
+export async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
+  const route = ROUTES.find((r) => r.method === req.method && r.path.test(url.pathname));
+  if (!route) return json(res, 404, { error: 'not found' });
+  if (!route.public) {
+    if (!loggedIn(req)) return json(res, 401, { error: 'login first' });
+    if (req.method !== 'GET' && !originOk(req)) return json(res, 403, { error: 'bad origin' });
+  }
+  const params = route.path.exec(url.pathname)!.slice(1);
+  try {
+    json(res, 200, await route.run({ req, res, url, params }));
+  } catch (e: any) {
+    const status = e instanceof HttpError ? e.status : 500;
+    if (status === 500) console.error(`[api] ${req.method} ${url.pathname}`, e);
+    json(res, status, { error: e.message });
+  }
+}

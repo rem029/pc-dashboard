@@ -1,78 +1,62 @@
-// Agent: runs on the PC as the user. Dials core over one WebSocket, sends a sample every second,
-// answers commands (fans, terminal, actions). Reconnects with backoff.
-// Run: CORE_URL=ws://127.0.0.1:8300/agent AGENT_TOKEN=... node apps/agent/src/main.ts
+// Agent: runs on the PC as the user. Reads sensors every second, drives the fans, and answers core's commands.
+// Every feature is a module (modules/<id>/index.ts); commands are routed by name ("fans.state" -> fans).
+// Bootstrap env only: CORE_URL, AGENT_TOKEN, AGENT_ID (default: hostname). Everything else = Settings in the UI.
+// Run: node --env-file=~/.config/pc-dashboard/dev.env apps/agent/src/main.ts
 import { hostname, platform } from 'node:os';
-import WebSocket from 'ws';
-import { readSample } from './sensors.ts';
-import { initFans, fanTick, fanState, setFanConfig, fanSummary, fansAvailable, startCalibration, stopCalibration, startControlTest } from './fans.ts';
-import { listActions, runAction } from './actions.ts';
-import { listProcesses, endProcess } from './processes.ts';
-import { openTerminal, terminalInput, terminalResize, closeTerminal, closeAllTerminals } from './terminal.ts';
+import { logger } from '../../shared/log.ts';
+import { PROTOCOL_VERSION, type Hello } from '../../shared/protocol.ts';
+import type { AgentModule } from './modules/types.ts';
+import { sensors, readSample, sensorLabels } from './modules/sensors/index.ts';
+import { fans, initFans, fanSummary } from './modules/fans/index.ts';
+import { processes } from './modules/processes/index.ts';
+import { terminalModule } from './modules/terminal/index.ts';
+import { actions } from './modules/actions/index.ts';
+import { remote } from './modules/remote/index.ts';
+import { connect } from './connection.ts';
+import { applySettings, loadCachedSettings, currentSettings } from './settings.ts';
 
+const log = logger('agent');
+const VERSION = '0.3.0';
 const CORE_URL = process.env.CORE_URL ?? 'ws://127.0.0.1:8300/agent';
 const TOKEN = process.env.AGENT_TOKEN ?? 'dev-agent-token';
 const AGENT_ID = process.env.AGENT_ID ?? hostname();
-const DEBUG = !!process.env.DEBUG;
 
-let ws: WebSocket | null = null;
-function send(type: string, payload: any) {
-  if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type, agentId: AGENT_ID, payload }));
+const conn = connect({ url: CORE_URL, token: TOKEN, agentId: AGENT_ID, onOpen: sayHello, onClose, handle });
+const MODULES: AgentModule[] = [sensors, fans, processes, terminalModule(conn.send), actions, remote];
+loadCachedSettings(MODULES);
+
+function sayHello() {
+  const hello: Hello = {
+    protocol: PROTOCOL_VERSION, os: platform(), version: VERSION,
+    modules: MODULES.map((m) => ({ id: m.id, title: m.title, available: m.available(), settings: m.settings ?? null })),
+    labels: sensorLabels(),
+    settings: currentSettings(),
+  };
+  conn.send('hello', hello);
 }
 
-async function handle(type: string, p: any): Promise<any> {
-  switch (type) {
-    case 'fans.state': return fanState();
-    case 'fans.setConfig': return setFanConfig(p.config);
-    case 'fans.calibrate': return startCalibration(String(p.fan));
-    case 'fans.calibrateStop': return stopCalibration();
-    case 'fans.test': return startControlTest(String(p.fan));
-    case 'processes.list': return listProcesses();
-    case 'processes.end': return endProcess(Number(p.pid), !!p.force);
-    case 'actions.list': return listActions();
-    case 'action.run': return runAction(p.name);
-    case 'terminal.open': return openTerminal(p.sid, p.cols ?? 80, p.rows ?? 24, send);
-    case 'terminal.input': return terminalInput(p.sid, p.d);
-    case 'terminal.resize': return terminalResize(p.sid, p.cols, p.rows);
-    case 'terminal.close': return closeTerminal(p.sid);
-    default: throw new Error(`unknown command ${type}`);
-  }
+function onClose() {
+  for (const m of MODULES) m.onDisconnect?.();
 }
 
-// Sampling + fan loop runs even when core is offline (fans must keep working).
-readSample();
+async function handle(type: string, payload: any): Promise<unknown> {
+  if (type === 'settings.apply') return applySettings(MODULES, payload);
+  const m = MODULES.find((x) => type in x.commands);
+  if (!m) throw new Error(`unknown command ${type}`);
+  const a = m.available();
+  if (!a.ok) throw new Error(`${m.title}: ${a.reason}`);
+  return m.commands[type](payload);
+}
+
+// Sampling + fan loop run even when core is offline (fans must keep working).
 initFans();
+readSample(); // first call primes CPU % and CPU W
 setInterval(() => {
-  const s = readSample();
-  fanTick(s);
-  send('samples', { ...s, fanCtl: fanSummary() });
+  const s = { ...readSample(), fanCtl: {} };
+  for (const m of MODULES) {
+    try { m.tick?.(s); } catch (e) { log.error(`${m.id} tick failed`, e); }
+  }
+  s.fanCtl = fanSummary();
+  conn.send('samples', s);
 }, 1000);
-
-let backoff = 1000;
-function connect() {
-  ws = new WebSocket(CORE_URL, { headers: { authorization: `Bearer ${TOKEN}` } });
-  ws.on('open', () => {
-    backoff = 1000;
-    console.log(`connected to core ${CORE_URL} as ${AGENT_ID}`);
-    const caps = ['sensors', 'actions', 'terminal', 'processes', ...(fansAvailable().ok ? ['fans'] : [])];
-    send('hello', { os: platform(), version: '0.2.0', capabilities: caps });
-  });
-  ws.on('message', async (raw) => {
-    const msg = JSON.parse(String(raw));
-    if (DEBUG) console.log('<-', String(raw).slice(0, 200));
-    try {
-      const result = await handle(msg.type, msg.payload ?? {});
-      if (msg.id) ws?.send(JSON.stringify({ id: msg.id, ok: true, result }));
-    } catch (e: any) {
-      console.error(`[agent] ${msg.type} failed: ${e.message}`);
-      if (msg.id) ws?.send(JSON.stringify({ id: msg.id, ok: false, error: e.message }));
-    }
-  });
-  ws.on('close', () => {
-    closeAllTerminals(); // nobody can see them any more
-    console.log(`disconnected, retry in ${backoff / 1000}s`);
-    setTimeout(connect, backoff);
-    backoff = Math.min(backoff * 2, 30_000);
-  });
-  ws.on('error', (e) => console.log('ws error:', e.message)); // 'close' follows
-}
-connect();
+log.info(`agent ${VERSION} for ${AGENT_ID}, core ${CORE_URL}`);

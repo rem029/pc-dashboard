@@ -1,4 +1,4 @@
-// Phase 2 web UI: plain JS, no build. Shared helpers + Stats + Actions live here;
+// Web UI: plain JS, no build (React comes in phase 5). Shared helpers + Stats + Actions live here;
 // fans.js, processes.js and terminal.js hold the other tabs.
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -6,9 +6,10 @@ let agentId = '';
 let ws = null;
 let leaving = false;
 let live = [];          // last 60 live samples of the selected agent
-let histData = null;     // samples from /api/histData when a range > 1 min is picked
+let histData = null;     // samples from /api/history when a range > 1 min is picked
 let lastSample = null;
-let appCfg = { processesRefreshSec: 2 }; // core service settings (Settings tab)
+let coreCfg = { processes: { refreshSec: 2 }, terminal: { enabled: true } }; // core service settings (Settings tab)
+let agentsInfo = [];     // online agents: id, os, modules, labels (default fan/drive names)
 let hiddenActions = [];
 
 async function api(path, opts = {}) {
@@ -76,6 +77,7 @@ function connect() {
   };
 }
 function setAgents(list) {
+  agentsInfo = list;
   const sel = $('#agent');
   sel.innerHTML = list.map((a) => `<option value="${esc(a.id)}">${esc(a.id)}</option>`).join('') || '<option value="">no PC online</option>';
   if (!list.length) setStatus('warm', 'PC offline');
@@ -98,11 +100,20 @@ const bar = (pct, cls = '') => `<div class="bar"><i class="${cls}" style="width:
 const kv = (rows) => `<dl class="kv">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
 
 // ---------- settings: which fans to show + their names (stored in core) ----------
-const FAN_DEFAULT_NAMES = { fan2: 'Chassis fans', fan4: 'Top fans', fan6: 'AIO pump / radiator', gpu: 'GPU fans' };
+// Names: the user's name (ui.fans / ui.drives in core) or the default the agent found (chip header, drive model).
 let fanSettings = { shown: null, labels: {} }; // shown null = every fan that spins + GPU
-const fanLabel = (id) => fanSettings.labels[id] || FAN_DEFAULT_NAMES[id] || `Fan header ${id.replace('fan', '')}`;
+let driveLabels = {};
+const agentLabels = () => agentsInfo.find((a) => a.id === agentId)?.labels ?? { fans: {}, nvme: {} };
+const fanHeader = (id) => (id === 'gpu' ? 'Graphics card' : agentLabels().fans[id] ?? id);
+const fanLabel = (id) => fanSettings.labels[id] || (id === 'gpu' ? 'GPU fans' : fanHeader(id));
+const driveModel = (id) => agentLabels().nvme[id] ?? id;
+const driveLabel = (id) => driveLabels[id] || driveModel(id);
 const fanMax = {}; // highest rpm seen per fan this session (for the bar)
-api('/api/settings/app').then((a) => { appCfg = a; }).catch(() => {});
+function loadCoreSettings() {
+  return api('/api/settings').then((all) => { for (const c of all.core) coreCfg[c.section.id] = c.values; }).catch(() => {});
+}
+loadCoreSettings();
+api('/api/settings/ui.drives').then((d) => { driveLabels = d?.labels ?? {}; }).catch(() => {});
 api('/api/settings/ui.actions').then((a) => { hiddenActions = a?.hidden ?? []; }).catch(() => {});
 api('/api/settings/ui.fans').then((s) => { if (s) fanSettings = { shown: s.shown ?? null, labels: s.labels ?? {} }; if (lastSample) renderFans(lastSample); }).catch(() => {});
 
@@ -121,7 +132,7 @@ function renderFans(s) {
       : `<span class="chip off">${id === 'gpu' ? 'Idle stop' : 'Stopped'}</span>`;
     const hint = rpm > 0 ? '' : id === 'gpu' ? 'Normal: the GPU fans stop when the card is cool.' : 'Nothing plugged in, or the fan is off.';
     return `<div class="item">
-      <div class="name">${esc(fanLabel(id))}<small>${id === 'gpu' ? 'Graphics card' : `Motherboard header ${id.replace('fan', '')}`}${hint ? ` · ${hint}` : ''}</small></div>
+      <div class="name">${esc(fanLabel(id))}<small>${esc(fanHeader(id))}${hint ? ` · ${hint}` : ''}</small></div>
       ${bar(((rpm ?? 0) / fanMax[id]) * 100, 'lilac')}
       <span class="num">${n0(rpm)} <small class="dim">rpm</small></span>
       ${state}
@@ -158,7 +169,6 @@ $('#fanCustom').onclick = () => {
 };
 
 // ---------- stats tiles ----------
-const NVME_NAMES = { bazzite: ['Bazzite', 'XPG S65G'], games: ['Games', 'Samsung 980'], windows: ['Windows', 'addlink S68'] };
 
 function onSample(s) {
   lastSample = s;
@@ -186,7 +196,7 @@ function onSample(s) {
       <p class="hint">Chip power only, not the whole PC at the wall.</p></div>`,
     `<div class="card tile"><div class="top"><span class="k">Storage temps</span></div>
       <div class="list" style="margin-top:8px">${Object.entries(nv).map(([k, t]) =>
-        `<div class="drive"><span>${esc((NVME_NAMES[k] ?? [k])[0])}<small>${esc((NVME_NAMES[k] ?? [k, ''])[1])}</small></span>${tempChip(t, LIMITS.nvme)}</div>`).join('')}</div></div>`,
+        `<div class="drive"><span>${esc(driveLabel(k))}<small>${driveLabels[k] ? esc(driveModel(k)) : ''}</small></span>${tempChip(t, LIMITS.nvme)}</div>`).join('')}</div></div>`,
   ].join('');
   renderFans(s);
   if ($('#range').value === '1') drawCharts(live);
@@ -272,7 +282,7 @@ function drawCharts(samples) {
 async function loadHistory() {
   const minutes = Number($('#range').value);
   if (minutes === 1 || !agentId) { histData = null; drawCharts(live); return; }
-  histData = await api(`/api/histData?agent=${encodeURIComponent(agentId)}&minutes=${minutes}`);
+  histData = await api(`/api/history?agent=${encodeURIComponent(agentId)}&minutes=${minutes}`);
   drawCharts(histData);
 }
 $('#range').onchange = loadHistory;
@@ -300,7 +310,7 @@ async function loadActions() {
     b.onclick = async () => {
       if (a.confirm && !confirm(`${a.label}?`)) return;
       $('#actionOut').textContent = '…';
-      try { $('#actionOut').textContent = `${a.label}: ${(await cmd('action.run', { name: a.name })) || 'done'}`; }
+      try { $('#actionOut').textContent = `${a.label}: ${(await cmd('actions.run', { name: a.name })) || 'done'}`; }
       catch (e) { $('#actionOut').textContent = `${a.label} failed: ${e.message}`; }
     };
     $('#actions').append(b);

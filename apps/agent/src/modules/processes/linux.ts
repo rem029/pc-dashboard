@@ -1,4 +1,4 @@
-// Agent: task manager (Linux). Reads /proc/<pid>/stat + status. CPU % = share of ALL logical CPUs
+// Task manager on Linux. Reads /proc/<pid>/stat + status. CPU % = share of ALL logical CPUs
 // (like Windows Task Manager), measured between two calls. Only our own processes can be ended.
 import { readFileSync, readdirSync } from 'node:fs';
 import { cpus, userInfo } from 'node:os';
