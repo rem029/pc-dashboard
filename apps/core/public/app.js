@@ -8,6 +8,8 @@ let leaving = false;
 let live = [];          // last 60 live samples of the selected agent
 let histData = null;     // samples from /api/histData when a range > 1 min is picked
 let lastSample = null;
+let appCfg = { processesRefreshSec: 2 }; // core service settings (Settings tab)
+let hiddenActions = [];
 
 async function api(path, opts = {}) {
   const r = await fetch(path, { ...opts, headers: { 'content-type': 'application/json' } });
@@ -41,6 +43,7 @@ function showTab(name) {
   if (name === 'processes') Procs.open();
   if (name === 'terminal') Term.open();
   if (name === 'actions') loadActions();
+  if (name === 'settings') Settings.open();
 }
 for (const b of document.querySelectorAll('nav button')) b.onclick = () => showTab(b.dataset.tab);
 for (const b of document.querySelectorAll('[data-goto]')) b.onclick = () => showTab(b.dataset.goto);
@@ -88,6 +91,8 @@ const FAN_DEFAULT_NAMES = { fan2: 'Chassis fans', fan4: 'Top fans', fan6: 'AIO p
 let fanSettings = { shown: null, labels: {} }; // shown null = every fan that spins + GPU
 const fanLabel = (id) => fanSettings.labels[id] || FAN_DEFAULT_NAMES[id] || `Fan header ${id.replace('fan', '')}`;
 const fanMax = {}; // highest rpm seen per fan this session (for the bar)
+api('/api/settings/app').then((a) => { appCfg = a; }).catch(() => {});
+api('/api/settings/ui.actions').then((a) => { hiddenActions = a?.hidden ?? []; }).catch(() => {});
 api('/api/settings/ui.fans').then((s) => { if (s) fanSettings = { shown: s.shown ?? null, labels: s.labels ?? {} }; if (lastSample) renderFans(lastSample); }).catch(() => {});
 
 function shownFans(s) {
@@ -277,7 +282,7 @@ async function loadActions() {
   if (!agentId) return;
   const list = await cmd('actions.list');
   $('#actions').innerHTML = '';
-  for (const a of list) {
+  for (const a of list.filter((x) => !hiddenActions.includes(x.name))) {
     const b = document.createElement('button');
     b.textContent = a.label;
     if (a.confirm) b.className = 'danger';

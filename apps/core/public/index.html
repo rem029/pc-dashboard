@@ -23,6 +23,7 @@
   <button data-tab="fans">Fans</button>
   <button data-tab="terminal">Terminal</button>
   <button data-tab="actions">Actions</button>
+  <button data-tab="settings">Settings</button>
 </nav>
 
 <main>
@@ -89,6 +90,46 @@
     <div class="grid" id="actions"></div>
     <pre id="actionOut" class="dim"></pre>
   </section>
+
+  <section id="tab-settings" hidden>
+    <div class="cols" style="margin-top:0">
+      <form class="card" id="setAccount">
+        <div class="card-h"><h2>Account</h2></div>
+        <label class="field">Current password <input id="pwCur" type="password" autocomplete="current-password" required></label>
+        <label class="field">New password <input id="pwNew" type="password" autocomplete="new-password" required></label>
+        <label class="field">Repeat new password <input id="pwNew2" type="password" autocomplete="new-password" required></label>
+        <div class="row"><button class="primary">Change password</button><button type="button" id="logoutAll">Log out all devices</button></div>
+        <p class="hint">Changing the password logs out every other device.</p>
+        <p id="accountMsg" class="hint"></p>
+      </form>
+      <div class="card">
+        <div class="card-h"><h2>Appearance</h2><span class="badge">this device</span></div>
+        <div class="field">Theme <span class="seg" id="setTheme"><button data-v="">Auto</button><button data-v="dark">Dark</button><button data-v="light">Light</button></span></div>
+        <div class="field">History charts <span class="seg" id="setView"><button data-v="list">List</button><button data-v="grid">Grid</button></span></div>
+      </div>
+      <form class="card" id="setApp">
+        <div class="card-h"><h2>Services</h2><span class="badge">all devices</span></div>
+        <h3>Login</h3>
+        <label class="field">Stay logged in for (hours) <input name="sessionHours" type="number" min="1" max="720"></label>
+        <h3>Stats</h3>
+        <label class="field">Keep history for (hours, 1-168) <input name="historyHours" type="number" min="1" max="168"></label>
+        <div class="field">Fans shown + their names <span>Stats tab → Fans → Customize</span></div>
+        <h3>Processes</h3>
+        <label class="field">Refresh every (seconds) <input name="processesRefreshSec" type="number" min="1" max="30"></label>
+        <h3>Terminal</h3>
+        <label class="row" style="margin:0"><input name="terminalEnabled" type="checkbox"> Terminal enabled</label>
+        <label class="field">Max open sessions <input name="terminalMaxSessions" type="number" min="1" max="10"></label>
+        <h3>Fans</h3>
+        <div class="field">Profiles and which fan uses which <span>Fans tab</span></div>
+        <div class="row"><button class="primary">Save</button><span id="appMsg" class="hint"></span></div>
+      </form>
+      <div class="card">
+        <div class="card-h"><h2>Actions</h2><span class="badge">all devices</span></div>
+        <p class="hint" style="margin-top:0">Untick buttons you don't want on the Actions tab.</p>
+        <div id="setActions" class="custom" style="border:0;margin:0;padding:0"></div>
+      </div>
+    </div>
+  </section>
 </main>
 
 <script src="/vendor/xterm.js"></script>
@@ -97,5 +138,6 @@
 <script src="/fans.js"></script>
 <script src="/processes.js"></script>
 <script src="/terminal.js"></script>
+<script src="/settings.js"></script>
 </body>
 </html>

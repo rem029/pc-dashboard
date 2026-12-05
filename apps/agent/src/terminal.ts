@@ -3,7 +3,7 @@ import pty from 'node-pty';
 
 type Send = (type: string, payload: any) => void;
 const sessions = new Map<string, pty.IPty>();
-const MAX_SESSIONS = 4;
+const MAX_SESSIONS = 10; // hard cap; the real limit is the Terminal setting in core
 
 export function openTerminal(sid: string, cols: number, rows: number, send: Send) {
   if (sessions.has(sid)) return { sid };
