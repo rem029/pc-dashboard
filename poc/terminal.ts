@@ -20,7 +20,7 @@ const PAGE = `<!doctype html><meta name=viewport content="width=device-width,ini
   const term = new Terminal({ cursorBlink: true, fontSize: 14, theme: { background: '#0d1117' } });
   const fit = new FitAddon.FitAddon();
   term.loadAddon(fit); term.open(document.getElementById('t')); fit.fit();
-  const ws = new WebSocket('ws://' + location.host + '/pty' + location.search);
+  const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/pty' + location.search);
   const size = () => ws.send(JSON.stringify({ t: 'resize', cols: term.cols, rows: term.rows }));
   ws.onopen = size;
   ws.onmessage = (e) => term.write(e.data);
@@ -45,7 +45,7 @@ const server = createServer((req, res) => {
 const wss = new WebSocketServer({ noServer: true });
 server.on('upgrade', (req, sock, head) => {
   const url = new URL(req.url ?? '/', 'http://x');
-  const okOrigin = req.headers.origin === `http://127.0.0.1:${PORT}`;
+  const okOrigin = [`http://127.0.0.1:${PORT}`, ...(process.env.ALLOW_ORIGIN ?? '').split(',').filter(Boolean)].includes(req.headers.origin ?? '');
   if (url.pathname !== '/pty' || url.searchParams.get('k') !== TOKEN || !okOrigin) {
     console.log('rejected', req.headers.origin, url.pathname);
     return sock.destroy();
