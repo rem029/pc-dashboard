@@ -40,23 +40,83 @@ const Fans = (() => {
 
   // ---------- fans ----------
   function renderFans() {
+    // Don't redraw under the user's hand (dragging the manual slider, open dropdown).
+    const a = document.activeElement;
+    if (a && $('#fanList').contains(a) && a.matches('input, select')) return;
+    const cal = state.calibrating;
     const opts = (cur) => `<option value="">Not managed (BIOS / CoolerControl)</option>` +
+      `<option value="manual" ${cur === 'manual' ? 'selected' : ''}>Manual (slider)</option>` +
       Object.entries(state.config.profiles).map(([id, p]) => `<option value="${id}" ${id === cur ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
+    const calButton = (f) => cal?.fan === f.id
+      ? `<button class="small danger" data-calstop>Stop</button>`
+      : `<button class="small" data-cal="${f.id}" ${cal ? 'disabled' : ''}>Calibrate</button>`;
     $('#fanList').innerHTML = state.fans.map((f) => `
       <div class="item">
         <div class="name">${esc(fanLabel(f.id))}<small>${f.rpm ?? '–'} rpm · ${f.id === 'gpu' ? 'graphics card' : `header ${f.id.replace('fan', '')}`}</small></div>
         ${f.duty != null ? `<div class="bar"><i style="width:${f.duty}%"></i></div><div class="num">${pct(f.duty)}</div>` : ''}
-        ${f.controllable ? `<select data-fan="${f.id}">${opts(f.profile)}</select>` : `<span class="badge">read only</span>`}
+        ${f.controllable ? `<select data-fan="${f.id}">${opts(f.profile)}</select>${calButton(f)}` : `<span class="badge">read only</span>`}
+        ${f.controllable ? `<div class="fan-more">${fanDetails(f)}</div>` : ''}
       </div>`).join('');
+
     for (const s of document.querySelectorAll('#fanList select')) {
       s.onchange = async () => {
-        const pid = s.value || null;
-        if (pid && !confirm(`Let this app drive ${s.dataset.fan} with "${state.config.profiles[pid].name}"?\nSet it to unmanaged in CoolerControl first.`)) { renderFans(); return; }
+        const pid = s.value || null, fan = s.dataset.fan;
+        const what = pid === 'manual' ? 'manual speed' : `"${state.config.profiles[pid]?.name}"`;
+        if (pid && !confirm(`Let this app drive ${fan} with ${what}?\nSet it to unmanaged in CoolerControl first.`)) { s.blur(); renderFans(); return; }
         const config = structuredClone(state.config);
-        config.assign[s.dataset.fan] = pid;
+        config.assign[fan] = pid;
+        if (pid === 'manual') (config.fans[fan] ??= {}).manual ??= state.fans.find((f) => f.id === fan)?.duty ?? 50;
+        s.blur();
         await save(config);
       };
     }
+    for (const r of document.querySelectorAll('#fanList [data-manual]')) {
+      r.oninput = () => { r.nextElementSibling.textContent = `${r.value}%`; };
+      r.onchange = async () => {
+        const config = structuredClone(state.config);
+        (config.fans[r.dataset.manual] ??= {}).manual = Number(r.value);
+        r.blur();
+        await save(config);
+      };
+    }
+    for (const c of document.querySelectorAll('#fanList [data-scale]')) {
+      c.onchange = async () => {
+        const config = structuredClone(state.config);
+        (config.fans[c.dataset.scale] ??= {}).scale = c.checked;
+        c.blur();
+        await save(config);
+      };
+    }
+    for (const b of document.querySelectorAll('#fanList [data-cal]')) {
+      b.onclick = async () => {
+        const fan = b.dataset.cal;
+        if (!confirm(`Calibrate ${fanLabel(fan)}?\n\nThe fan runs at 100%, slows down step by step until it stops, then speeds up until it starts again. About 2 minutes, and you will hear it.\nIt stops by itself if the CPU or GPU gets too hot.`)) return;
+        try { state = await cmd('fans.calibrate', { fan }); } catch (e) { alert(e.message); }
+        renderFans();
+      };
+    }
+    for (const b of document.querySelectorAll('#fanList [data-calstop]')) {
+      b.onclick = async () => { state = await cmd('fans.calibrateStop'); renderFans(); };
+    }
+  }
+
+  // The line under a controllable fan: calibration status/result, manual slider, "spinning range" option.
+  function fanDetails(f) {
+    const cal = state.calibrating, c = f.calibration, opt = state.config.fans?.[f.id] ?? {};
+    const parts = [];
+    if (cal?.fan === f.id) parts.push(`<b>Calibrating…</b> ${esc(cal.step)} · ${cal.rpm ?? '–'} rpm`);
+    else if (state.calError?.fan === f.id) parts.push(`<b>Calibration stopped:</b> ${esc(state.calError.message)}`);
+    if (c) {
+      parts.push(`${c.stopPct === 0 ? 'Never stops (spins even at 0%)' : `Starts at ${c.startPct}% · stops below ${c.stopPct}%`} · max ${c.maxRpm} rpm · lowest speed used ${f.floor}%`);
+      parts.push(`<label><input type="checkbox" data-scale="${f.id}" ${opt.scale ? 'checked' : ''}> Map 0–100% onto the spinning range</label>`);
+    } else if (cal?.fan !== f.id) {
+      parts.push(`Not calibrated · lowest speed used ${f.floor}%`);
+    }
+    if (f.profile === 'manual') {
+      const v = opt.manual ?? 50;
+      parts.push(`<span class="manual">Manual <input type="range" min="0" max="100" step="1" value="${v}" data-manual="${f.id}"><b>${v}%</b></span>`);
+    }
+    return parts.map((p) => `<span>${p}</span>`).join('');
   }
 
   // ---------- profile list ----------

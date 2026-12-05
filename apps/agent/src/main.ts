@@ -4,7 +4,7 @@
 import { hostname, platform } from 'node:os';
 import WebSocket from 'ws';
 import { readSample } from './sensors.ts';
-import { initFans, fanTick, fanState, setFanConfig, fanSummary, fansAvailable } from './fans.ts';
+import { initFans, fanTick, fanState, setFanConfig, fanSummary, fansAvailable, startCalibration, stopCalibration } from './fans.ts';
 import { listActions, runAction } from './actions.ts';
 import { listProcesses, endProcess } from './processes.ts';
 import { openTerminal, terminalInput, terminalResize, closeTerminal, closeAllTerminals } from './terminal.ts';
@@ -23,6 +23,8 @@ async function handle(type: string, p: any): Promise<any> {
   switch (type) {
     case 'fans.state': return fanState();
     case 'fans.setConfig': return setFanConfig(p.config);
+    case 'fans.calibrate': return startCalibration(String(p.fan));
+    case 'fans.calibrateStop': return stopCalibration();
     case 'processes.list': return listProcesses();
     case 'processes.end': return endProcess(Number(p.pid), !!p.force);
     case 'actions.list': return listActions();

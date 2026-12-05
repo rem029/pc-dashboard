@@ -200,7 +200,7 @@ function onBrowser(ws: WebSocket) {
 }
 
 // ---------- REST ----------
-const BROWSER_COMMANDS = new Set(['fans.state', 'fans.setConfig', 'actions.list', 'action.run', 'processes.list', 'processes.end']);
+const BROWSER_COMMANDS = new Set(['fans.state', 'fans.setConfig', 'fans.calibrate', 'fans.calibrateStop', 'actions.list', 'action.run', 'processes.list', 'processes.end']);
 const QUIET_COMMANDS = new Set(['fans.state', 'actions.list', 'processes.list']); // read-only, not audited
 const MIME: Record<string, string> = { '.woff2': 'font/woff2', '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png' };
 const VENDOR: Record<string, string> = {
