@@ -3,6 +3,7 @@
 // Bootstrap env only: CORE_URL, AGENT_TOKEN, AGENT_ID (default: hostname). Everything else = Settings in the UI.
 // Run: node --env-file=~/.config/pc-dashboard/dev.env apps/agent/src/main.ts
 import { hostname, platform } from 'node:os';
+import { readFileSync } from 'node:fs';
 import { logger } from '../../shared/log.ts';
 import { PROTOCOL_VERSION, type Hello } from '../../shared/protocol.ts';
 import type { AgentModule } from './modules/types.ts';
@@ -16,7 +17,8 @@ import { connect } from './connection.ts';
 import { applySettings, loadCachedSettings, currentSettings } from './settings.ts';
 
 const log = logger('agent');
-const VERSION = '0.6.0';
+// package.json sits 3 folders up, in the repo and in the installed app alike; its version = the release tag.
+const VERSION: string = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')).version;
 const CORE_URL = process.env.CORE_URL ?? 'ws://127.0.0.1:8300/agent';
 const TOKEN = process.env.AGENT_TOKEN ?? 'dev-agent-token';
 const AGENT_ID = process.env.AGENT_ID ?? hostname();

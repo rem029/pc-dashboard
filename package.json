@@ -1,5 +1,6 @@
 {
   "name": "pc-dashboard",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "description": "Self-built PC dashboard: stats, fans, terminal, actions, remote (tailnet only)",
@@ -19,7 +20,8 @@
     "build": "vite build --config apps/web/vite.config.ts",
     "build:watch": "vite build --config apps/web/vite.config.ts --watch",
     "build:server": "tsc -p tsconfig.build.json",
-    "install:linux": "packaging/linux/install.sh"
+    "install:linux": "packaging/linux/install.sh",
+    "package": "scripts/package.sh"
   },
   "dependencies": {
     "node-pty": "^1.1.0",

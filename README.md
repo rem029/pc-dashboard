@@ -46,15 +46,19 @@ Task manager shows app names (ComfyUI, not "python") and "≈ N cores"; tabs sho
 ## Phase 5: React UI (`apps/web/`, 2026-12-06)
 The plain-JS page was ported 1:1 to React + TypeScript (Vite, uPlot charts with hover values, xterm.js). `npm run build` makes `apps/web/dist`, which core serves; `npm run dev` also runs `vite build --watch`. Command results are typed in `apps/shared/commands.ts`, shared by agent and UI.
 
-## Phase 6: install as services (2026-12-06)
-**Linux, both on one PC (no sudo):**
+## Install (Linux)
+Needs Node 24+ (e.g. via [nvm](https://github.com/nvm-sh/nvm)) and systemd. No sudo.
 ```
-git clone … && cd pc-dashboard && npm ci
-packaging/linux/install.sh            # build + install core and agent as systemd user services
-loginctl enable-linger $USER          # optional: start at boot, before login (fans + stats)
-tailscale serve --bg --https=8300 http://127.0.0.1:8300   # open it on your tailnet
+curl -fsSL https://github.com/rem029/pc-dashboard/releases/latest/download/install.sh | bash
 ```
-Open http://127.0.0.1:8300 and create the password. **Update:** `git pull && npm ci && packaging/linux/install.sh` (keeps the database and settings). **Remove:** `packaging/linux/install.sh --uninstall`.
+Open http://127.0.0.1:8300 and create the password. Phone/other devices: `tailscale serve --bg --https=8300 http://127.0.0.1:8300` (tailnet only).
+
+- **Update:** run the same line again (keeps the database and settings). **Remove:** `… | bash -s -- --uninstall`.
+- **Pick a version:** `curl … | PCD_VERSION=v0.6.0 bash`.
+- **Agent only** (core on another PC or in Docker): `curl … | PCD_CORE_URL=wss://<core>/agent PCD_AGENT_TOKEN=<token> bash -s -- --agent-only`.
+- **Start at boot** (fans + stats before login): `loginctl enable-linger $USER`.
+- **From a checkout** (dev): `npm ci && packaging/linux/install.sh` (builds the tarball with `scripts/package.sh`, then runs `install.sh` on it).
+- While the repo is private, the download goes through the GitHub CLI (`gh auth login` first) and the one-liner needs `gh release download -R rem029/pc-dashboard -p install.sh -O - | bash`.
 
 | What | Where |
 |---|---|
@@ -64,6 +68,7 @@ Open http://127.0.0.1:8300 and create the password. **Update:** `git pull && npm
 | Units | `~/.config/systemd/user/pc-dashboard-{core,agent}.service` |
 | Logs | `journalctl --user -u pc-dashboard-core -u pc-dashboard-agent -f` |
 
-**Core in Docker / Podman instead:** put `AGENT_TOKEN=<random>` in `.env` next to `compose.yaml`, `docker compose up -d --build` (host network, listens on 127.0.0.1 only), then `packaging/linux/install.sh --agent-only` and put the same token in `pc-dashboard.env`. The agent always runs natively (hardware, shell, desktop).
+**Core in Docker / Podman instead:** put `AGENT_TOKEN=<random>` in `.env` next to `compose.yaml`, `docker compose up -d --build` (host network, listens on 127.0.0.1 only), then install the agent with `--agent-only` (`PCD_CORE_URL=ws://127.0.0.1:8300/agent`, same token). The agent always runs natively (hardware, shell, desktop).
 
-The release runs plain `.js` (`npm run build:server` → `build/`), not `.ts`: ~70 MB per process instead of ~95 MB.
+## Releases
+Version = `package.json` `version` (the agent reports it). Release: `npm version minor` (or `patch`) → `git push --follow-tags`. The tag `vX.Y.Z` starts `.github/workflows/release.yml`: check + test + `scripts/package.sh` → GitHub release with `pc-dashboard-linux-x64.tar.gz`, its `.sha256` and `install.sh` (the installer checks the checksum). Plain `.js` in the release: ~70 MB per process instead of ~95 MB.
