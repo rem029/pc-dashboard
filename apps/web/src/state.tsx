@@ -26,6 +26,7 @@ type App = {
   connected: boolean;
   send: (msg: object) => boolean;
   onTerminal: (fn: (m: TermMsg) => void) => () => void;
+  onRemote: (fn: (m: TermMsg) => void) => () => void; // remote.* messages (signaling)
   coreCfg: Record<string, Values>;
   reloadCoreCfg: () => void;
   fanPrefs: FanPrefs;
@@ -67,6 +68,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const ws = useRef<WebSocket | null>(null);
   const agentRef = useRef('');           // the WebSocket handler reads the current agent from here
   const termSubs = useRef(new Set<(m: TermMsg) => void>());
+  const remoteSubs = useRef(new Set<(m: TermMsg) => void>());
 
   const setAgentId = useCallback((id: string) => {
     agentRef.current = id;
@@ -103,6 +105,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
           setLive((l) => [...l.slice(-(LIVE_LEN - 1)), s]);
         } else if (typeof m.type === 'string' && m.type.startsWith('terminal.')) {
           for (const fn of termSubs.current) fn(m);
+        } else if (typeof m.type === 'string' && m.type.startsWith('remote.')) {
+          for (const fn of remoteSubs.current) fn(m);
         }
       };
     }
@@ -122,6 +126,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const onTerminal = useCallback((fn: (m: TermMsg) => void) => {
     termSubs.current.add(fn);
     return () => { termSubs.current.delete(fn); };
+  }, []);
+  const onRemote = useCallback((fn: (m: TermMsg) => void) => {
+    remoteSubs.current.add(fn);
+    return () => { remoteSubs.current.delete(fn); };
   }, []);
 
   // ---------- settings stored in core ----------
@@ -154,7 +162,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const driveLabel = (id: string) => driveLabels[id] || driveModel(id);
 
   const value: App = {
-    status, agents, agentId, setAgentId, agent, sample, sampleAt, stale, live, connected, send, onTerminal,
+    status, agents, agentId, setAgentId, agent, sample, sampleAt, stale, live, connected, send, onTerminal, onRemote,
     coreCfg, reloadCoreCfg, fanPrefs, setFanPrefs, driveLabels, hiddenActions, setHiddenActions,
     fanHeader, fanLabel, driveModel, driveLabel,
   };

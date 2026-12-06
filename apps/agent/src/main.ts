@@ -11,7 +11,7 @@ import { fans, initFans, fanSummary } from './modules/fans/index.ts';
 import { processes } from './modules/processes/index.ts';
 import { terminalModule } from './modules/terminal/index.ts';
 import { actions } from './modules/actions/index.ts';
-import { remote } from './modules/remote/index.ts';
+import { remoteModule } from './modules/remote/index.ts';
 import { connect } from './connection.ts';
 import { applySettings, loadCachedSettings, currentSettings } from './settings.ts';
 
@@ -22,7 +22,7 @@ const TOKEN = process.env.AGENT_TOKEN ?? 'dev-agent-token';
 const AGENT_ID = process.env.AGENT_ID ?? hostname();
 
 const conn = connect({ url: CORE_URL, token: TOKEN, agentId: AGENT_ID, onOpen: sayHello, onClose, handle });
-const MODULES: AgentModule[] = [sensors, fans, processes, terminalModule(conn.send), actions, remote];
+const MODULES: AgentModule[] = [sensors, fans, processes, terminalModule(conn.send), actions, remoteModule(conn.send)];
 loadCachedSettings(MODULES);
 
 function sayHello() {

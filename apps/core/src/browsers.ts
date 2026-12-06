@@ -1,4 +1,5 @@
-// Browser WebSocket (/ws, logged in only): live samples, agent list, terminal I/O relay.
+// Browser WebSocket (/ws, logged in only): live samples, agent list, terminal I/O relay, remote-control
+// signaling relay (offer/answer/ICE only; the video itself goes agent <-> browser directly).
 // Terminal lock: after `terminal.lockMinutes` without typing, this browser's terminals lock. Input is dropped,
 // output is buffered (last 64 KB per session) and sent once the right password comes in terminal.unlock.
 import { randomUUID } from 'node:crypto';
@@ -32,7 +33,16 @@ function terminalOut(type: string, p: { sid: string; d?: string }) {
   if (b?.readyState === WebSocket.OPEN) b.send(JSON.stringify({ type, ...p }));
   if (type === 'terminal.exit') { termOwners.delete(p.sid); if (b) openSessions.get(b)?.delete(p.sid); }
 }
-wireBrowsers(broadcast, terminalOut);
+const remoteOwners = new Map<string, { ws: WebSocket; agentId: string }>(); // remote session rid -> viewer
+function remoteOut(type: string, p: { rid: string }) {
+  const o = remoteOwners.get(p.rid);
+  if (o?.ws.readyState === WebSocket.OPEN) o.ws.send(JSON.stringify({ type, ...p }));
+  if (type === 'remote.exit') {
+    remoteOwners.delete(p.rid);
+    audit('agent', 'remote.end', p.rid);
+  }
+}
+wireBrowsers(broadcast, terminalOut, remoteOut);
 
 export function onBrowserSocket(ws: WebSocket) {
   browsers.add(ws);
@@ -71,9 +81,34 @@ export function onBrowserSocket(ws: WebSocket) {
     }
   }
 
+  async function startRemote(m: any) {
+    const rid = randomUUID();
+    remoteOwners.set(rid, { ws, agentId: m.agentId });
+    try {
+      await command(m.agentId, 'remote.start', { rid, monitor: Number(m.monitor) || 0, reset: m.reset === true });
+      audit('web', 'remote.start', `${m.agentId} ${rid}`);
+      send({ type: 'remote.started', rid });
+    } catch (e: any) {
+      remoteOwners.delete(rid);
+      send({ type: 'remote.error', error: e.message });
+    }
+  }
+  function remoteMsg(m: any) {
+    const o = remoteOwners.get(m.rid);
+    if (o?.ws !== ws) return;
+    if (m.type === 'remote.signal') notify(o.agentId, 'remote.signal', { rid: m.rid, msg: m.msg });
+    else if (m.type === 'remote.stop') {
+      notify(o.agentId, 'remote.stop', { rid: m.rid });
+      remoteOwners.delete(m.rid);
+      audit('web', 'remote.stop', `${o.agentId} ${m.rid}`);
+    }
+  }
+
   ws.on('message', async (raw) => {
     let m: any;
     try { m = JSON.parse(String(raw)); } catch { return log.warn('bad message from browser'); }
+    if (m.type === 'remote.start') return startRemote(m);
+    if (m.type === 'remote.signal' || m.type === 'remote.stop') return remoteMsg(m);
     if (m.type === 'terminal.unlock') return unlock(m.password);
     if (lock.locked && m.type !== 'terminal.close') return send({ type: 'terminal.locked' });
     if (m.type === 'terminal.open' || m.type === 'terminal.input') lock.lastInput = Date.now();
@@ -90,6 +125,12 @@ export function onBrowserSocket(ws: WebSocket) {
     }
   });
   ws.on('close', () => {
+    for (const [rid, o] of remoteOwners) {
+      if (o.ws !== ws) continue;
+      notify(o.agentId, 'remote.stop', { rid });
+      remoteOwners.delete(rid);
+      audit('web', 'remote.stop', `${o.agentId} ${rid} (page closed)`);
+    }
     browsers.delete(ws);
     locks.delete(ws);
     openSessions.delete(ws);

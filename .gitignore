@@ -3,3 +3,4 @@ data/
 *.db*
 .env
 apps/web/dist/
+__pycache__/

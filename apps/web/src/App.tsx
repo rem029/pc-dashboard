@@ -9,11 +9,12 @@ import { Processes } from './pages/Processes.tsx';
 import { Fans } from './pages/Fans.tsx';
 import { Terminal } from './pages/Terminal.tsx';
 import { Actions } from './pages/Actions.tsx';
+import { Remote } from './pages/Remote.tsx';
 import { Settings } from './pages/Settings.tsx';
 
-export const PAGES = ['stats', 'processes', 'fans', 'terminal', 'actions', 'settings'] as const;
+export const PAGES = ['stats', 'processes', 'fans', 'terminal', 'remote', 'actions', 'settings'] as const;
 export type Page = (typeof PAGES)[number];
-const TITLES: Record<Page, string> = { stats: 'Stats', processes: 'Processes', fans: 'Fans', terminal: 'Terminal', actions: 'Actions', settings: 'Settings' };
+const TITLES: Record<Page, string> = { stats: 'Stats', processes: 'Processes', fans: 'Fans', terminal: 'Terminal', remote: 'Remote', actions: 'Actions', settings: 'Settings' };
 const pageFromUrl = (): Page => (PAGES as readonly string[]).includes(location.pathname.slice(1)) ? (location.pathname.slice(1) as Page) : 'stats';
 
 const THEME_NEXT: Record<Theme, Theme> = { '': 'dark', dark: 'light', light: '' };
@@ -73,6 +74,7 @@ export function App() {
         {page === 'processes' && <Processes />}
         {page === 'fans' && <Fans />}
         <Terminal visible={page === 'terminal'} />
+        {page === 'remote' && <Remote />}
         {page === 'actions' && <Actions />}
         {page === 'settings' && <Settings />}
       </main>

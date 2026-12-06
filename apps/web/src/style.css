@@ -253,3 +253,8 @@ button.link.inline { padding: 0 4px; font-size: 12px; min-height: 0; vertical-al
 .item .rename { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 240px; }
 .item .rename input { flex: 1; min-width: 140px; padding: 6px 10px; }
 .item .rename p.err { flex-basis: 100%; margin: 0; font-size: 13px; }
+
+/* Remote (PoC): the PC's screen, letterboxed */
+#remote-view { position: relative; aspect-ratio: 16 / 9; max-height: calc(100dvh - 260px); width: 100%; background: #0e0f12; border: var(--bw) solid var(--border); border-radius: var(--r); box-shadow: var(--sh) var(--sh) 0 var(--shadow); overflow: hidden; }
+#remote-view video { width: 100%; height: 100%; object-fit: contain; display: block; }
+#remote-view .empty { position: absolute; inset: 0; display: grid; place-items: center; color: #a3a19a; }

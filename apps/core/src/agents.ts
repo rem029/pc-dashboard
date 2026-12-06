@@ -15,10 +15,12 @@ type Agent = { ws: WebSocket; hello: Hello; last: Sample | null };
 const agents = new Map<string, Agent>();
 const pending = new Map<string, (msg: any) => void>();
 
-// Set by browsers.ts (avoids a circular import): broadcast to all browsers, deliver terminal output.
+// Set by browsers.ts (avoids a circular import): broadcast to all browsers, deliver terminal output and
+// remote-control signaling to the browser that owns the session.
 let broadcast: (msg: object) => void = () => {};
 let terminalOut: (type: string, payload: any) => void = () => {};
-export function wireBrowsers(b: typeof broadcast, t: typeof terminalOut) { broadcast = b; terminalOut = t; }
+let remoteOut: (type: string, payload: any) => void = () => {};
+export function wireBrowsers(b: typeof broadcast, t: typeof terminalOut, r: typeof remoteOut) { broadcast = b; terminalOut = t; remoteOut = r; }
 
 // What browsers see about each agent.
 export const agentList = (): AgentSummary[] => [...agents.entries()].map(([id, a]) => ({
@@ -94,6 +96,8 @@ export function onAgentSocket(ws: WebSocket, registeredId: string | null) {
       broadcast({ type: 'sample', agentId, sample: msg.payload });
     } else if (msg.type === 'terminal.data' || msg.type === 'terminal.exit') {
       terminalOut(msg.type, msg.payload);
+    } else if (msg.type === 'remote.signal' || msg.type === 'remote.exit') {
+      remoteOut(msg.type, msg.payload);
     } else if (msg.id && pending.has(msg.id)) {
       pending.get(msg.id)!(msg);
       pending.delete(msg.id);
