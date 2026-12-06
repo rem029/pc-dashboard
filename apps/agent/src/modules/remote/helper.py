@@ -10,7 +10,7 @@
 #                             | {"type":"control","on"} (whether this session accepts input)
 # Logs go to stderr. The helper exits when stdin closes, on "stop", or on any pipeline error.
 # Needs: python3-gobject, GStreamer 1.22+ with pipewire, va, webrtc (+ libnice) plugins.
-import argparse, json, os, sys, random, string
+import argparse, json, os, sys, random, string, time
 
 import gi
 gi.require_version('Gst', '1.0')
@@ -151,9 +151,18 @@ class Portal:
         if not self.session:
             return
         self.bus.call(PORTAL, PORTAL_PATH, REMOTEDESKTOP, method, GLib.Variant(signature, (self.session, {}, *args)),
-                      None, Gio.DBusCallFlags.NONE, -1, None, self.notified, method)
+                      None, Gio.DBusCallFlags.NONE, -1, None, self.notified, (method, time.monotonic()))
 
-    def notified(self, bus, res, method):
+    # How long KDE takes to accept input events: summed here, logged every 5 s by Input.report (debug lag).
+    timing = {'n': 0, 'sum': 0.0, 'max': 0.0}
+
+    def notified(self, bus, res, data):
+        method, t0 = data
+        ms = (time.monotonic() - t0) * 1000
+        t = self.timing
+        t['n'] += 1
+        t['sum'] += ms
+        t['max'] = max(t['max'], ms)
         try:
             bus.call_finish(res)
         except GLib.Error as e:
@@ -187,8 +196,28 @@ class Input:
         self.node = None
         self.size = (0, 0)
         self.keys, self.buttons = set(), set()
+        self.count = 0  # messages from the browser since the last report
+        self.gaps = []  # ms between a key press and its release, as the browser sent them
+        self.down_at = {}
+        GLib.timeout_add_seconds(5, self.report)
+
+    def report(self):
+        t = self.portal.timing
+        if self.count:
+            gap = f', key held {round(sum(self.gaps) / len(self.gaps))} ms avg / {round(max(self.gaps))} max' if self.gaps else ''
+            log(f'input: {self.count} msgs in 5 s, KDE answered in {round(t["sum"] / max(1, t["n"]))} ms avg / {round(t["max"])} max{gap}')
+        self.count = 0
+        self.gaps = []
+        t.update(n=0, sum=0.0, max=0.0)
+        return True
+
+    def centre(self):
+        """Pointer to the middle of the shown screen (session start / screen switch): easy to find."""
+        if self.node is not None and self.size[0]:
+            self.portal.notify('NotifyPointerMotionAbsolute', '(oa{sv}udd)', self.node, self.size[0] / 2, self.size[1] / 2)
 
     def on_message(self, _channel, text):
+        self.count += 1
         try:
             m = json.loads(text)
             t = m.get('t')
@@ -216,6 +245,11 @@ class Input:
         self.portal.notify('NotifyPointerButton', '(oa{sv}iu)', code, 1 if down else 0)
 
     def key(self, sym, down):
+        now = time.monotonic()
+        if down:
+            self.down_at[sym] = now
+        elif sym in self.down_at:
+            self.gaps.append((now - self.down_at.pop(sym)) * 1000)
         (self.keys.add if down else self.keys.discard)(sym)
         self.portal.notify('NotifyKeyboardKeysym', '(oa{sv}iu)', sym, 1 if down else 0)
 
@@ -240,6 +274,7 @@ class Stream:
         w, h = size
         if self.input:
             self.input.node, self.input.size = node_id, (w, h)
+            self.input.centre()
         scaled = ''
         if self.scale < 1 and w and h:
             scaled = f',width={max(2, round(w * self.scale / 2) * 2)},height={max(2, round(h * self.scale / 2) * 2)}'
