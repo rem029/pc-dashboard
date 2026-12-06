@@ -6,6 +6,7 @@
 import { createServer } from 'node:http';
 import { WebSocketServer } from 'ws';
 import { logger } from '../../shared/log.ts';
+import { db } from './db.ts';
 import { PORT, HOST, AGENT_TOKEN } from './env.ts';
 import { loggedIn, originOk, pruneSessions } from './auth.ts';
 import { onAgentSocket } from './agents.ts';
@@ -53,3 +54,12 @@ setInterval(safely('prune', () => { prune(); pruneSessions(); }), 10 * 60e3);
 safely('rollup', rollup)();
 
 server.listen(PORT, HOST, () => log.info(`core on http://${HOST}:${PORT}`));
+
+// systemd / docker stop: close the database cleanly (as PID 1 in a container, Node ignores SIGTERM without this).
+for (const sig of ['SIGTERM', 'SIGINT'] as const) {
+  process.on(sig, () => {
+    log.info(`${sig}: stopping`);
+    try { db.close(); } catch (e) { log.error('db close failed', e); }
+    process.exit(0);
+  });
+}

@@ -33,6 +33,12 @@ Full plan + decisions: `~/.plans/pc-web-dashboard.md` (read it first). PC contex
 - Original `pwmN_enable`/`pwmN` saved before the first write and restored on unassign, exit, crash, write error, next start.
 - This PC (migrated 2026-12-06): `nct6798-fan2`/`-fan4` allowed (hand-tested in phase 2), `nct6798-fan6` = pump. GPU (RX 9070) fan can't be controlled: `pwm1` read-only, no `pwm1_enable`; only `amdgpu.ppfeaturemask` overdrive (not built).
 
+## Install (phase 6, 2026-12-06)
+- `packaging/linux/install.sh` (no sudo): `npm run build` + `tsc -p tsconfig.build.json` (`.ts` → `.js` in `build/`, `rewriteRelativeImportExtensions`) → `~/.local/share/pc-dashboard/app/` (+ web dist, helper.py, repo node_modules pruned to `ws` + `node-pty`), DB `~/.local/share/pc-dashboard/pc-dashboard.db`, env `~/.config/pc-dashboard/pc-dashboard.env`, units `pc-dashboard-core` / `pc-dashboard-agent` (agent `Restart=always`). Absolute node path in the units (nvm): re-run the installer after a Node upgrade. `--agent-only`, `--uninstall`.
+- Refuses while tmux `pcd` runs; `scripts/dev.sh` refuses while the services run (same port + fans).
+- `Dockerfile` + `compose.yaml` = core only (host network, 127.0.0.1). Tested with podman 2026-12-06.
+- Remote helper env: `desktopEnv()` in `modules/remote/linux.ts` reads WAYLAND_DISPLAY etc. from `systemctl --user show-environment` (agent may start at boot before the desktop).
+
 ## Run / debug
 - `npm run dev` → builds the web UI, then core + agent + `vite build --watch` in tmux session `pcd` (edit UI → reload browser) (`tmux attach -t pcd`; stop `tmux kill-session -t pcd`). Node 26 runs `.ts` directly.
 - Pitfall (2026-12-06): the `vite build --watch` pane can get stuck (prints "built" but writes nothing to `dist/`, or UNRESOLVED_ENTRY). Check `ls -l apps/web/dist/index.html`; fix: `tmux respawn-pane -k -t <pane> 'npm run build:watch'`.

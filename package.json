@@ -17,27 +17,29 @@
     "check": "tsc -p . --noEmit && tsc -p apps/web --noEmit",
     "test": "node --test test/",
     "build": "vite build --config apps/web/vite.config.ts",
-    "build:watch": "vite build --config apps/web/vite.config.ts --watch"
+    "build:watch": "vite build --config apps/web/vite.config.ts --watch",
+    "build:server": "tsc -p tsconfig.build.json",
+    "install:linux": "packaging/linux/install.sh"
   },
   "dependencies": {
-    "@fontsource/inter": "^5.3.0",
-    "@fontsource/jetbrains-mono": "^5.3.0",
-    "@fontsource/space-grotesk": "^5.3.0",
-    "@xterm/addon-fit": "^0.11.0",
-    "@xterm/xterm": "^6.0.0",
     "node-pty": "^1.1.0",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "uplot": "^1.6.32",
     "ws": "^8.23.1"
   },
   "devDependencies": {
+    "@fontsource/inter": "^5.3.0",
+    "@fontsource/jetbrains-mono": "^5.3.0",
+    "@fontsource/space-grotesk": "^5.3.0",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@types/ws": "^8.18.2",
     "@vitejs/plugin-react": "^6.3.1",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "typescript": "^7.0.2",
+    "uplot": "^1.6.32",
     "vite": "^8.4.1"
   }
 }

@@ -1,0 +1,13 @@
+{
+  // Release build (npm run build:server): the same code as tsconfig.json, emitted as plain .js into build/.
+  // Node then runs .js directly (no type stripping at runtime = ~14 MB less RAM per process).
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rootDir": ".",
+    "outDir": "build",
+    "rewriteRelativeImportExtensions": true,
+    "sourceMap": false
+  },
+  "include": ["apps/agent/src/**/*.ts", "apps/core/src/**/*.ts", "apps/shared/**/*.ts"]
+}

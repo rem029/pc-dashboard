@@ -1,0 +1,18 @@
+# Core in a container. Host network: core listens on 127.0.0.1:PORT of the host (never 0.0.0.0),
+# publish it on your tailnet with: tailscale serve --bg --https=8300 http://127.0.0.1:8300
+# Then install the agent natively: packaging/linux/install.sh --agent-only
+# and put the same AGENT_TOKEN in ~/.config/pc-dashboard/pc-dashboard.env.
+services:
+  core:
+    build: .
+    image: pc-dashboard-core
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      PORT: "8300"
+      AGENT_TOKEN: "${AGENT_TOKEN:?set AGENT_TOKEN in .env next to compose.yaml}"
+      TZ: "${TZ:-UTC}"   # log times in your time zone
+    volumes:
+      - pc-dashboard-data:/data
+volumes:
+  pc-dashboard-data:

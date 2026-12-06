@@ -16,7 +16,7 @@ import { connect } from './connection.ts';
 import { applySettings, loadCachedSettings, currentSettings } from './settings.ts';
 
 const log = logger('agent');
-const VERSION = '0.3.0';
+const VERSION = '0.6.0';
 const CORE_URL = process.env.CORE_URL ?? 'ws://127.0.0.1:8300/agent';
 const TOKEN = process.env.AGENT_TOKEN ?? 'dev-agent-token';
 const AGENT_ID = process.env.AGENT_ID ?? hostname();

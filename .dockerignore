@@ -1,0 +1,8 @@
+node_modules
+build
+data
+apps/web/dist
+poc
+.git
+.impeccable
+**/__pycache__

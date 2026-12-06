@@ -12,6 +12,20 @@ const log = logger('remote');
 const HELPER = fileURLToPath(new URL('./helper.py', import.meta.url));
 let current: { rid: string; proc: ChildProcess } | null = null;
 
+// The agent can start at boot (systemd user service + linger) before the desktop exists, so its own env has no
+// WAYLAND_DISPLAY. Read the desktop's env from the systemd user manager (Plasma/GNOME import it there at login)
+// each time a session starts. Our own env wins for everything else.
+function desktopEnv(): NodeJS.ProcessEnv {
+  const env = { ...process.env };
+  const r = spawnSync('systemctl', ['--user', 'show-environment'], { encoding: 'utf8', timeout: 2000 });
+  if (r.status !== 0) return env;
+  for (const line of r.stdout.split('\n')) {
+    const m = line.match(/^(WAYLAND_DISPLAY|DISPLAY|XDG_CURRENT_DESKTOP|XDG_SESSION_TYPE|DBUS_SESSION_BUS_ADDRESS)=(.*)$/);
+    if (m && !env[m[1]]) env[m[1]] = m[2];
+  }
+  return env;
+}
+
 // GStreamer elements the helper needs, and the package that usually brings each one.
 const NEEDS: [string, string][] = [
   ['pipewiresrc', 'gstreamer1-plugin-pipewire (Debian/Ubuntu: gstreamer1.0-pipewire)'],
@@ -47,7 +61,7 @@ export function startRemote(rid: string, video: { fps: number; kbps: number; sca
   const args = [HELPER, '--fps', String(fps), '--kbps', String(kbps), '--scale', String(scale), '--monitor', String(monitor)];
   if (reset) args.push('--reset');
   if (control) args.push('--control');
-  const proc = spawn('python3', args, { stdio: ['pipe', 'pipe', 'pipe'] });
+  const proc = spawn('python3', args, { stdio: ['pipe', 'pipe', 'pipe'], env: desktopEnv() });
   current = { rid, proc };
   log.info(`start ${rid}`, { pid: proc.pid, fps, kbps, scale, monitor, reset, control });
   createInterface({ input: proc.stdout! }).on('line', (line) => {

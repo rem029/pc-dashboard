@@ -45,3 +45,25 @@ Task manager shows app names (ComfyUI, not "python") and "≈ N cores"; tabs sho
 
 ## Phase 5: React UI (`apps/web/`, 2026-12-06)
 The plain-JS page was ported 1:1 to React + TypeScript (Vite, uPlot charts with hover values, xterm.js). `npm run build` makes `apps/web/dist`, which core serves; `npm run dev` also runs `vite build --watch`. Command results are typed in `apps/shared/commands.ts`, shared by agent and UI.
+
+## Phase 6: install as services (2026-12-06)
+**Linux, both on one PC (no sudo):**
+```
+git clone … && cd pc-dashboard && npm ci
+packaging/linux/install.sh            # build + install core and agent as systemd user services
+loginctl enable-linger $USER          # optional: start at boot, before login (fans + stats)
+tailscale serve --bg --https=8300 http://127.0.0.1:8300   # open it on your tailnet
+```
+Open http://127.0.0.1:8300 and create the password. **Update:** `git pull && npm ci && packaging/linux/install.sh` (keeps the database and settings). **Remove:** `packaging/linux/install.sh --uninstall`.
+
+| What | Where |
+|---|---|
+| App (built `.js`, web UI, `ws` + `node-pty`) | `~/.local/share/pc-dashboard/app/` |
+| Database | `~/.local/share/pc-dashboard/pc-dashboard.db` |
+| Bootstrap env (port, agent token, core URL) | `~/.config/pc-dashboard/pc-dashboard.env` (mode 600) |
+| Units | `~/.config/systemd/user/pc-dashboard-{core,agent}.service` |
+| Logs | `journalctl --user -u pc-dashboard-core -u pc-dashboard-agent -f` |
+
+**Core in Docker / Podman instead:** put `AGENT_TOKEN=<random>` in `.env` next to `compose.yaml`, `docker compose up -d --build` (host network, listens on 127.0.0.1 only), then `packaging/linux/install.sh --agent-only` and put the same token in `pc-dashboard.env`. The agent always runs natively (hardware, shell, desktop).
+
+The release runs plain `.js` (`npm run build:server` → `build/`), not `.ts`: ~70 MB per process instead of ~95 MB.
