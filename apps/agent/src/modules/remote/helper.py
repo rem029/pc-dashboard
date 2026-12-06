@@ -178,6 +178,7 @@ class Portal:
 
 
 # ---- input (control only) -------------------------------------------------------------------------------
+SCROLL_PX = 15  # pixels per scroll step (one mouse wheel notch)
 BUTTONS = {'left': 0x110, 'right': 0x111, 'middle': 0x112}  # Linux evdev BTN_LEFT / BTN_RIGHT / BTN_MIDDLE
 
 
@@ -201,6 +202,7 @@ class Input:
         self.size = (0, 0)
         self.keys, self.buttons = set(), set()
         self.count = 0  # messages from the browser since the last report
+        self.types = {}  # ... by type (abs, tap, wheel, ...)
         self.gaps = []  # ms between a key press and its release, as the browser sent them
         self.down_at = {}
         GLib.timeout_add_seconds(5, self.report)
@@ -209,8 +211,10 @@ class Input:
         t = self.portal.timing
         if self.count:
             gap = f', key held {round(sum(self.gaps) / len(self.gaps))} ms avg / {round(max(self.gaps))} max' if self.gaps else ''
-            log(f'input: {self.count} msgs in 5 s, KDE answered in {round(t["sum"] / max(1, t["n"]))} ms avg / {round(t["max"])} max{gap}')
+            kinds = ' '.join(f'{k}={n}' for k, n in sorted(self.types.items()))
+            log(f'input: {self.count} msgs in 5 s ({kinds}), KDE answered in {round(t["sum"] / max(1, t["n"]))} ms avg / {round(t["max"])} max{gap}')
         self.count = 0
+        self.types = {}
         self.gaps = []
         t.update(n=0, sum=0.0, max=0.0)
         return True
@@ -225,6 +229,7 @@ class Input:
         try:
             m = json.loads(text)
             t = m.get('t')
+            self.types[t] = self.types.get(t, 0) + 1
             if t == 'abs' and self.node is not None and self.size[0]:
                 x = min(1.0, max(0.0, float(m['x']))) * (self.size[0] - 1)
                 y = min(1.0, max(0.0, float(m['y']))) * (self.size[1] - 1)
@@ -234,9 +239,12 @@ class Input:
             elif t == 'btn' and m.get('b') in BUTTONS:
                 self.button(BUTTONS[m['b']], bool(m.get('down')))
             elif t == 'wheel':
-                for axis, steps in ((0, int(m.get('v') or 0)), (1, int(m.get('h') or 0))):
-                    if steps:
-                        self.portal.notify('NotifyPointerAxisDiscrete', '(oa{sv}ui)', axis, max(-20, min(20, steps)))
+                # Smooth axis in pixels (15 = one wheel notch). KDE's NotifyPointerAxisDiscrete scrolled ~1 px per
+                # step (looked like no scrolling at all).
+                v = max(-20, min(20, int(m.get('v') or 0)))
+                h = max(-20, min(20, int(m.get('h') or 0)))
+                if v or h:
+                    self.portal.notify('NotifyPointerAxis', '(oa{sv}dd)', float(h * SCROLL_PX), float(v * SCROLL_PX))
             elif t == 'key':
                 self.key(int(m['sym']), bool(m.get('down')))
             elif t == 'tap':

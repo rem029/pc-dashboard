@@ -1,7 +1,10 @@
 // Key bar under the remote picture: keys a phone keyboard doesn't have.
-// - Ctrl / Alt / Shift / Super are "sticky": a tap holds the key down on the PC until the next key or click
-//   (from this bar, the phone keyboard or the picture; Remote.tsx lets go of them), or until tapped again.
-// - Other keys go down on press and up on release, so holding one repeats it on the PC like a real key.
+// - Ctrl / Alt / Shift / Super are "sticky", like Shift on a phone keyboard. Tap once = held down on the PC
+//   for the next key or click only (from this bar, the phone keyboard or the picture; Remote.tsx lets go).
+//   Tap again = locked (🔒): stays down for any number of keys (Shift + arrows to select, Ctrl + scroll to
+//   zoom). Tap a third time = off. Several can be on at once (Ctrl + Shift + →).
+// - Other keys are sent as taps; holding one repeats the tap (like a real key) until the finger lets go.
+// - Scroll ▲ / ▼: the mouse wheel where the pointer is; hold to keep scrolling.
 // - Alt+Tab keeps Alt held for a moment: tap again to go further through the windows.
 // - Buttons don't take the focus, so the phone keyboard stays open while using them.
 import { useEffect, useRef, useState } from 'react';
@@ -26,16 +29,17 @@ const keepFocus = (e: React.MouseEvent | React.PointerEvent) => e.preventDefault
 // A key: one tap on press; held longer = repeated taps (like a real key) until the finger lets go.
 // Taps, not down/up: a release lost on Wi-Fi can't leave the key down on the PC.
 const REPEAT_DELAY_MS = 450, REPEAT_EVERY_MS = 50;
-function Key({ label, name, send }: { label: string; name: string; send: Send }) {
-  const sym = k(name);
+const SCROLL_STEPS = 2; // wheel notches per Scroll press / repeat
+const SCROLL_EVERY_MS = 90;
+function Key({ label, act, every = REPEAT_EVERY_MS }: { label: string; act: () => void; every?: number }) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stop = () => { if (timer.current) { clearTimeout(timer.current); clearInterval(timer.current); timer.current = null; } };
   useEffect(() => stop, []);
   function press(e: React.PointerEvent) {
     keepFocus(e);
     stop();
-    tapKey(send, sym);
-    timer.current = setTimeout(() => { timer.current = setInterval(() => tapKey(send, sym), REPEAT_EVERY_MS); }, REPEAT_DELAY_MS);
+    act();
+    timer.current = setTimeout(() => { timer.current = setInterval(act, every); }, REPEAT_DELAY_MS);
   }
   return (
     <button className="small" onMouseDown={keepFocus} onPointerDown={press}
@@ -47,7 +51,8 @@ function Btn({ label, on, active }: { label: string; on: () => void; active?: bo
   return <button className={`small ${active ? 'primary' : ''}`} onMouseDown={keepFocus} onPointerDown={keepFocus} onClick={on} aria-pressed={active}>{label}</button>;
 }
 
-export function RemoteKeys({ send, sticky, toggleSticky }: { send: Send; sticky: number[]; toggleSticky: (sym: number) => void }) {
+type Props = { send: Send; sticky: number[]; locked: number[]; toggleSticky: (sym: number) => void };
+export function RemoteKeys({ send, sticky, locked, toggleSticky }: Props) {
   const [more, setMore] = useState(false);
   const [text, setText] = useState('');
   const altTab = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -82,9 +87,14 @@ export function RemoteKeys({ send, sticky, toggleSticky }: { send: Send; sticky:
   return (
     <div className="remote-keybar">
       <div className="keyrow">
-        {MODIFIERS.map(([label, sym]) => <Btn key={label} label={label} active={sticky.includes(sym)} on={() => toggleSticky(sym)} />)}
+        <Key label="Scroll ▲" every={SCROLL_EVERY_MS} act={() => send({ t: 'wheel', v: -SCROLL_STEPS, h: 0 })} />
+        <Key label="Scroll ▼" every={SCROLL_EVERY_MS} act={() => send({ t: 'wheel', v: SCROLL_STEPS, h: 0 })} />
         <span className="sep" />
-        {MAIN.map(([label, name]) => <Key key={name} label={label} name={name} send={send} />)}
+        {MODIFIERS.map(([label, sym]) => (
+          <Btn key={label} label={locked.includes(sym) ? `${label} 🔒` : label} active={sticky.includes(sym) || locked.includes(sym)} on={() => toggleSticky(sym)} />
+        ))}
+        <span className="sep" />
+        {MAIN.map(([label, name]) => <Key key={name} label={label} act={() => tapKey(send, k(name))} />)}
         <span className="sep" />
         <Btn label="Alt+Tab" on={altTabTap} />
         {COMBOS.map(([label, keys]) => <Btn key={label} label={label} on={() => combo(keys)} />)}
@@ -93,7 +103,7 @@ export function RemoteKeys({ send, sticky, toggleSticky }: { send: Send; sticky:
         <Btn label="Middle click" on={() => click('middle')} />
         <Btn label={more ? 'Less' : 'More keys'} active={more} on={() => setMore(!more)} />
       </div>
-      {more && <div className="keyrow">{MORE.map(([label, name]) => <Key key={name} label={label} name={name} send={send} />)}</div>}
+      {more && <div className="keyrow">{MORE.map(([label, name]) => <Key key={name} label={label} act={() => tapKey(send, k(name))} />)}</div>}
       <form className="row" onSubmit={(e) => { e.preventDefault(); fromTextBox(true); }}>
         <input type="text" value={text} onChange={(e) => setText(e.target.value)} placeholder="Text to type on the PC (paste works)"
           aria-label="Text to type on the PC" autoCapitalize="off" autoComplete="off" spellCheck={false} />

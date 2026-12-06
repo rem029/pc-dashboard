@@ -48,8 +48,11 @@ export function Remote() {
   const view = useRef<HTMLDivElement>(null);
   const wrap = useRef<HTMLDivElement>(null); // goes full screen: picture + key bar
   const [pcClip, setPcClip] = useState<PcClip>(null); // what the PC copied last (sent by its helper)
-  const [sticky, setSticky] = useState<number[]>([]); // modifiers held down from the key bar
+  // Modifiers held down from the key bar: sticky = for the next key/click only, locked = until tapped off.
+  const [sticky, setSticky] = useState<number[]>([]);
   const stickyRef = useRef<number[]>([]);
+  const [locked, setLocked] = useState<number[]>([]);
+  const lockedRef = useRef<number[]>([]);
   const textBox = useRef<HTMLTextAreaElement>(null);
   const channel = useRef<RTCDataChannel | null>(null);
   const agentRef = useRef(agentId); // the signal handler below is set up once: read the current PC from here
@@ -74,10 +77,19 @@ export function Remote() {
     }
   }).current;
   function setStickyList(list: number[]) { stickyRef.current = list; setSticky(list); }
+  function setLockedList(list: number[]) { lockedRef.current = list; setLocked(list); }
+  // off -> sticky (key down) -> locked -> off (key up)
   function toggleSticky(sym: number) {
-    const on = !stickyRef.current.includes(sym);
-    setStickyList(on ? [...stickyRef.current, sym] : stickyRef.current.filter((x) => x !== sym));
-    tx({ t: 'key', sym, down: on });
+    if (lockedRef.current.includes(sym)) {
+      setLockedList(lockedRef.current.filter((x) => x !== sym));
+      tx({ t: 'key', sym, down: false });
+    } else if (stickyRef.current.includes(sym)) {
+      setStickyList(stickyRef.current.filter((x) => x !== sym));
+      setLockedList([...lockedRef.current, sym]);
+    } else {
+      setStickyList([...stickyRef.current, sym]);
+      tx({ t: 'key', sym, down: true });
+    }
   }
 
   function close(next: Phase) {
@@ -87,6 +99,7 @@ export function Remote() {
     setChannelOpen(false);
     setControl(false);
     setStickyList([]); // the helper lets go of held keys when the session ends
+    setLockedList([]);
     setPcClip(null);
     if (video.current) video.current.srcObject = null;
     setPhase(next);
@@ -300,7 +313,7 @@ export function Remote() {
         <textarea ref={textBox} className="remote-keys" aria-label="Type on the PC" autoCapitalize="off" autoComplete="off" spellCheck={false} />
         {!busy && <div className="empty">{phase === 'ended' ? 'The session ended.' : 'Press Start viewing.'}</div>}
       </div>
-      {canControl && <RemoteKeys send={tx} sticky={sticky} toggleSticky={toggleSticky} />}
+      {canControl && <RemoteKeys send={tx} sticky={sticky} locked={locked} toggleSticky={toggleSticky} />}
       </div>
       {canControl && <RemoteClipboard send={tx} pc={pcClip} />}
       {stats && <p className="muted mono">{stats}</p>}
