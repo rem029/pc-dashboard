@@ -13,4 +13,4 @@ npm run build   # core serves apps/web/dist, so build once before it starts
 tmux new-session -d -s pcd -n dev "npm run dev:core"
 tmux split-window -t pcd:dev "sleep 1; npm run dev:agent"
 tmux split-window -t pcd:dev "npm run build:watch"   # web UI: rebuilds on save, reload the browser
-echo "running in tmux session pcd: http://127.0.0.1:8300  /  https://$(hostname).tailbebe9d.ts.net:8300"
+echo "running in tmux session pcd: http://127.0.0.1:8300  /  https://<this-pc>.<your-tailnet>.ts.net:8300 (after tailscale serve)"

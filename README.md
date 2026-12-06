@@ -29,7 +29,7 @@ One running app, messy on purpose (cleaned up in phase 3). Plain HTML/JS page, n
 
 Run: `npm run dev` (core + agent in tmux session `pcd`; `tmux attach -t pcd`, stop `tmux kill-session -t pcd`).
 Bootstrap config: `~/.config/pc-dashboard/dev.env` (mode 600: `AGENT_TOKEN`, `ALLOW_ORIGIN`, `CORE_URL`). The login password is created in the browser on the first visit and changed in Settings.
-Remote (tailnet only): `tailscale serve --bg --https=8300 http://127.0.0.1:8300` → https://bazzite-desktop.tailbebe9d.ts.net:8300 (off: `tailscale serve --https=8300 off`).
+Remote (tailnet only): `tailscale serve --bg --https=8300 http://127.0.0.1:8300` → https://<pc-name>.<your-tailnet>.ts.net:8300 (off: `tailscale serve --https=8300 off`).
 
 Tested 2026-12-05: login, live samples, history, actions, terminal relay (local + over the tailnet with wss), Origin check, REST command allow-list. Core ~93 MB / agent ~87 MB RSS, <0.5% CPU. **Fan curve mode not tested yet** (needs fan2/fan4 unmanaged in CoolerControl).
 
