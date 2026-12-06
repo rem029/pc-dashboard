@@ -58,7 +58,6 @@ Open http://127.0.0.1:8300 and create the password. Phone/other devices: `tailsc
 - **Agent only** (core on another PC or in Docker): `curl … | PCD_CORE_URL=wss://<core>/agent PCD_AGENT_TOKEN=<token> bash -s -- --agent-only`.
 - **Start at boot** (fans + stats before login): `loginctl enable-linger $USER`.
 - **From a checkout** (dev): `npm ci && packaging/linux/install.sh` (builds the tarball with `scripts/package.sh`, then runs `install.sh` on it).
-- While the repo is private, the download goes through the GitHub CLI (`gh auth login` first) and the one-liner needs `gh release download -R rem029/pc-dashboard -p install.sh -O - | bash`.
 
 | What | Where |
 |---|---|
