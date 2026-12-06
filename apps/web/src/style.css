@@ -261,5 +261,14 @@ button.link.inline { padding: 0 4px; font-size: 12px; min-height: 0; vertical-al
 /* Remote control: the picture takes every touch (no page scroll/zoom); the hidden box opens the phone keyboard. */
 #remote-view.control { touch-action: none; user-select: none; -webkit-user-select: none; outline: none; }
 #remote-view.control:focus-visible { outline: 3px solid var(--shadow); }
-#remote-view:fullscreen { aspect-ratio: auto; max-height: none; border: 0; border-radius: 0; box-shadow: none; }
+/* Full screen = picture + key bar (#remote-wrap); the picture takes what the bar leaves. */
+#remote-wrap { display: flex; flex-direction: column; gap: 8px; }
+#remote-wrap:fullscreen { background: var(--bg); padding: 6px; }
+#remote-wrap:fullscreen #remote-view { flex: 1; min-height: 0; aspect-ratio: auto; max-height: none; border: 0; border-radius: 0; box-shadow: none; }
+.remote-keybar { display: flex; flex-direction: column; gap: 6px; }
+.remote-keybar .keyrow { display: flex; gap: 6px; overflow-x: auto; padding: 2px 6px 8px 2px; touch-action: pan-x; scrollbar-width: thin; }
+.remote-keybar .keyrow button { flex: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.remote-keybar .keyrow .sep { flex: none; width: var(--bw); background: var(--border); opacity: .4; }
+.remote-keybar form { flex-wrap: nowrap; }
+.remote-keybar form input { flex: 1; min-width: 0; }
 #remote-view .remote-keys { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; resize: none; font-size: 16px; pointer-events: none; }

@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useApp, type TermMsg } from '../state.tsx';
 import { Card, Err, Seg } from '../ui.tsx';
 import { attachInput, attachKeyboard, attachPhoneKeyboard, type TouchMode } from './remoteInput.ts';
+import { MODIFIER_SYMS, RemoteKeys } from './RemoteKeys.tsx';
 import { REMOTE_PRESETS, isRemoteQuality, type RemoteQuality } from '../../../shared/protocol.ts';
 
 type Phase = 'idle' | 'starting' | 'connecting' | 'live' | 'ended';
@@ -44,6 +45,9 @@ export function Remote() {
   const modeRef = useRef(mode);
   modeRef.current = mode;
   const view = useRef<HTMLDivElement>(null);
+  const wrap = useRef<HTMLDivElement>(null); // goes full screen: picture + key bar
+  const [sticky, setSticky] = useState<number[]>([]); // modifiers held down from the key bar
+  const stickyRef = useRef<number[]>([]);
   const textBox = useRef<HTMLTextAreaElement>(null);
   const channel = useRef<RTCDataChannel | null>(null);
   const agentRef = useRef(agentId); // the signal handler below is set up once: read the current PC from here
@@ -55,12 +59,32 @@ export function Remote() {
   const rid = useRef<string | null>(null);
   const chain = useRef<Promise<void>>(Promise.resolve()); // handle signaling strictly in order
 
+  // Everything input goes through here. Sticky modifiers (key bar) are let go after the next key or click.
+  const tx = useRef((m: object) => {
+    const c = channel.current;
+    if (c?.readyState !== 'open') return;
+    c.send(JSON.stringify(m));
+    const e = m as { t: string; sym?: number; down?: boolean };
+    const done = (e.t === 'key' && !e.down && !MODIFIER_SYMS.has(e.sym ?? 0)) || (e.t === 'btn' && !e.down);
+    if (done && stickyRef.current.length) {
+      stickyRef.current.forEach((sym) => c.send(JSON.stringify({ t: 'key', sym, down: false })));
+      setStickyList([]);
+    }
+  }).current;
+  function setStickyList(list: number[]) { stickyRef.current = list; setSticky(list); }
+  function toggleSticky(sym: number) {
+    const on = !stickyRef.current.includes(sym);
+    setStickyList(on ? [...stickyRef.current, sym] : stickyRef.current.filter((x) => x !== sym));
+    tx({ t: 'key', sym, down: on });
+  }
+
   function close(next: Phase) {
     pc.current?.close();
     pc.current = null;
     channel.current = null;
     setChannelOpen(false);
     setControl(false);
+    setStickyList([]); // the helper lets go of held keys when the session ends
     if (video.current) video.current.srcObject = null;
     setPhase(next);
     setStats('');
@@ -206,7 +230,6 @@ export function Remote() {
   screenW.current = screens[screen]?.w || video.current?.videoWidth || 1920;
   useEffect(() => {
     if (!canControl || !view.current || !video.current || !textBox.current) return;
-    const tx = (m: object) => { if (channel.current?.readyState === 'open') channel.current.send(JSON.stringify(m)); };
     const offs = [
       attachInput(view.current, video.current, tx, { mode: () => modeRef.current, screenW: () => screenW.current }),
       attachKeyboard(view.current, tx),
@@ -230,7 +253,7 @@ export function Remote() {
     <Card
       title={<>Remote <span className={`chip ${phase === 'live' ? 'ok' : busy ? 'warm' : ''}`}><span className="dot" />{PHASE_TEXT[phase]}</span></>}
       right={busy
-        ? <><button className="small" onClick={() => view.current?.requestFullscreen()} disabled={phase !== 'live'}>Full screen</button> <button className="small danger" onClick={stop}>Stop</button></>
+        ? <><button className="small" onClick={() => wrap.current?.requestFullscreen()} disabled={phase !== 'live'}>Full screen</button> <button className="small danger" onClick={stop}>Stop</button></>
         : <button className="small" onClick={() => start()} disabled={!connected || !agentId}>Start viewing</button>}
     >
       {phase === 'live' && !control && <p className="muted">View only: this PC doesn't allow control. Turn on "Allow remote control" in Settings → Remote control, then start again.</p>}
@@ -261,10 +284,13 @@ export function Remote() {
       {canControl && <p className="muted">{mode === 'touchpad'
         ? 'Touchpad: drag to move the pointer, tap = click, tap then hold and drag = drag, two-finger tap = right click, two-finger drag = scroll.'
         : 'Direct: tap = click there, drag = drag there, two-finger tap = right click, two-finger drag = scroll.'} With a mouse or keyboard: click the picture, then use them as usual.</p>}
+      <div id="remote-wrap" ref={wrap}>
       <div id="remote-view" ref={view} tabIndex={canControl ? 0 : -1} className={canControl ? 'control' : ''}>
         <video ref={video} autoPlay muted playsInline />
         <textarea ref={textBox} className="remote-keys" aria-label="Type on the PC" autoCapitalize="off" autoComplete="off" spellCheck={false} />
         {!busy && <div className="empty">{phase === 'ended' ? 'The session ended.' : 'Press Start viewing.'}</div>}
+      </div>
+      {canControl && <RemoteKeys send={tx} sticky={sticky} toggleSticky={toggleSticky} />}
       </div>
       {stats && <p className="muted mono">{stats}</p>}
       <p><button className="small" onClick={chooseAgain} disabled={!connected || !agentId}>Choose screens again</button> <span className="muted">Opens the share dialog on the PC (someone has to click it there).</span></p>
