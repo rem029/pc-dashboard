@@ -88,7 +88,7 @@ rm -rf "$SHARE/app.new"
 mkdir "$SHARE/app.new"
 tar -xzf "$tmp/$asset" -C "$SHARE/app.new" --strip-components=1
 new_version="$("$NODE" -p "require('$SHARE/app.new/package.json').version")"
-old_version="$([ -f "$APP/package.json" ] && "$NODE" -p "require('$APP/package.json').version" || echo none)"
+old_version="$([ -f "$APP/package.json" ] && "$NODE" -p "require('$APP/package.json').version || 'unknown'" || echo none)"
 say "installing pc-dashboard $new_version (was: $old_version)"
 rm -rf "$SHARE/app.old"
 [ -d "$APP" ] && mv "$APP" "$SHARE/app.old"
