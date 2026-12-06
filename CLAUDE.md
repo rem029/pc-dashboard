@@ -4,6 +4,7 @@ Self-built PC dashboard (stats, fans, processes, terminal, actions; remote contr
 Full plan + decisions: `~/.plans/pc-web-dashboard.md` (read it first). PC context: `~/CLAUDE.md`.
 
 ## Rules from the user
+- **Releases: beta first, ask before latest.** Every new feature ships as a beta pre-release (`vX.Y.Z-beta.N`). A full release (plain `vX.Y.Z`, what the normal install line gets) only after the user tried the beta and said yes. Changes reach `main` only through PRs the user merges.
 - **KISS.** Straightforward, easy to debug. No DRY-driven abstraction; some duplication is fine if each file stays readable.
 - Explicit over clever, small files per module, typed contracts at boundaries (`apps/shared/protocol.ts`), log errors with context (`logger('tag')`).
 - **Every service has settings**, set in the UI (Settings tab), never by editing files. A service declares a `Section` schema (`apps/shared/settings.ts`): core sections in `apps/core/src/settings.ts` (`CORE_SECTIONS`), agent modules in their `index.ts` (`settings` + `applySettings`). The Settings tab renders every section from the schema; nothing to add in the UI. Display choices shared by devices: `ui.*` keys (fan/drive names, hidden actions); device-only choices (theme, chart layout): localStorage.
