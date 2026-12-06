@@ -14,11 +14,8 @@ test('keysym: letters, symbols, special keys, other scripts', () => {
   assert.equal(keysym('Unidentified'), null);
 });
 
-test('sendText: one press + release per character', () => {
+test('sendText: one tap message (press + release together) per character', () => {
   const sent: any[] = [];
   sendText((m) => sent.push(m), 'Hi');
-  assert.deepEqual(sent, [
-    { t: 'key', sym: 0x48, down: true }, { t: 'key', sym: 0x48, down: false },
-    { t: 'key', sym: 0x69, down: true }, { t: 'key', sym: 0x69, down: false },
-  ]);
+  assert.deepEqual(sent, [{ t: 'tap', sym: 0x48 }, { t: 'tap', sym: 0x69 }]);
 });

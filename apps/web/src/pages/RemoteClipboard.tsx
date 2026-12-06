@@ -14,11 +14,7 @@ const keepFocus = (e: React.MouseEvent | React.PointerEvent) => e.preventDefault
 // Ctrl+V on the PC (a terminal needs Ctrl+Shift+V: use the key bar for that).
 export function pasteOnPc(send: Send, text: string) {
   send({ t: 'clip-set', text });
-  const ctrl = keysym('Control') as number, v = keysym('v') as number;
-  send({ t: 'key', sym: ctrl, down: true });
-  send({ t: 'key', sym: v, down: true });
-  send({ t: 'key', sym: v, down: false });
-  send({ t: 'key', sym: ctrl, down: false });
+  send({ t: 'combo', syms: [keysym('Control'), keysym('v')] });
 }
 
 // Fallback for browsers without navigator.clipboard.writeText (or when it is refused).

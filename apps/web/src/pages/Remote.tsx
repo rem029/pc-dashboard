@@ -42,7 +42,7 @@ export function Remote() {
   const [quality, setQuality] = useState<RemoteQuality>(() => savedQuality(agentId, screen));
   const [control, setControl] = useState(false); // this session accepts input (PC setting)
   const [channelOpen, setChannelOpen] = useState(false);
-  const [mode, setMode] = useState<TouchMode>(() => (localStorage.getItem(MODE_KEY) === 'direct' ? 'direct' : 'touchpad'));
+  const [mode, setMode] = useState<TouchMode>(() => (localStorage.getItem(MODE_KEY) === 'touchpad' ? 'touchpad' : 'direct'));
   const modeRef = useRef(mode);
   modeRef.current = mode;
   const view = useRef<HTMLDivElement>(null);
@@ -67,7 +67,7 @@ export function Remote() {
     if (c?.readyState !== 'open') return;
     c.send(JSON.stringify(m));
     const e = m as { t: string; sym?: number; down?: boolean };
-    const done = (e.t === 'key' && !e.down && !MODIFIER_SYMS.has(e.sym ?? 0)) || (e.t === 'btn' && !e.down);
+    const done = e.t === 'tap' || e.t === 'combo' || (e.t === 'key' && !e.down && !MODIFIER_SYMS.has(e.sym ?? 0)) || (e.t === 'btn' && !e.down);
     if (done && stickyRef.current.length) {
       stickyRef.current.forEach((sym) => c.send(JSON.stringify({ t: 'key', sym, down: false })));
       setStickyList([]);
@@ -287,13 +287,13 @@ export function Remote() {
       {canControl && (
         <div className="row">
           <span className="muted">Touch:</span>
-          <Seg value={mode} options={[['touchpad', 'Touchpad'], ['direct', 'Direct']]} onChange={pickMode} />
+          <Seg value={mode} options={[['direct', 'Direct'], ['touchpad', 'Touchpad']]} onChange={pickMode} />
           <button className="small" onClick={showKeyboard}>Keyboard</button>
         </div>
       )}
       {canControl && <p className="muted">{mode === 'touchpad'
         ? 'Touchpad: drag to move the pointer, tap = click, tap then hold and drag = drag, two-finger tap = right click, two-finger drag = scroll.'
-        : 'Direct: tap = click there, drag = drag there, two-finger tap = right click, two-finger drag = scroll.'} With a mouse or keyboard: click the picture, then use them as usual.</p>}
+        : 'Direct: the pointer goes where your finger is, tap = click, hold = right click, tap then hold and drag = drag (select, move windows), two-finger drag = scroll.'} With a mouse or keyboard: click the picture, then use them as usual.</p>}
       <div id="remote-wrap" ref={wrap}>
       <div id="remote-view" ref={view} tabIndex={canControl ? 0 : -1} className={canControl ? 'control' : ''}>
         <video ref={video} autoPlay muted playsInline />

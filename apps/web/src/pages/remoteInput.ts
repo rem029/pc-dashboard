@@ -4,7 +4,8 @@
 // Mouse (computer): the pointer follows the mouse, buttons and wheel as usual.
 // Touch, "touchpad" mode: drag one finger = move the pointer, tap = click, tap then tap-and-hold-drag = drag
 //   (a quick second tap = double click), two-finger tap = right click, two-finger drag = scroll.
-// Touch, "direct" mode: tap = click right there, drag = drag right there, two fingers as above.
+// Touch, "direct" mode: the pointer goes where the finger is and follows it, tap = click there,
+//   hold still = right click (the phone vibrates), tap then hold-and-drag = drag, two fingers as above.
 export type TouchMode = 'touchpad' | 'direct';
 type Send = (m: object) => void;
 
@@ -12,6 +13,7 @@ const TAP_MS = 250; // a touch shorter than this that barely moved = a tap
 const MOVE_PX = 10; // more than this = a drag, not a tap
 const SCROLL_PX = 30; // two-finger drag distance per scroll step
 const SPEED = 1.6; // touchpad: pointer moves this much faster than the finger
+const HOLD_MS = 550; // one finger held still this long = right click
 
 // Where the picture really is inside the <video> (object-fit: contain adds bars).
 function picture(v: HTMLVideoElement) {
@@ -38,6 +40,9 @@ export function attachInput(el: HTMLElement, video: HTMLVideoElement, send: Send
   let holding = false; // left button held (drag)
   let lastTap = 0;
   let scrollAcc = { x: 0, y: 0 };
+  let holdTimer: ReturnType<typeof setTimeout> | null = null;
+  let held = false; // this gesture became a right click (long press)
+  const stopHold = () => { if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; } };
 
   function centre() {
     let x = 0, y = 0;
@@ -59,9 +64,17 @@ export function attachInput(el: HTMLElement, video: HTMLVideoElement, send: Send
       moved = false;
       fingers = 1;
       scrollAcc = { x: 0, y: 0 };
+      held = false;
       if (opts.mode() === 'direct') abs(e);
-      else if (start.at - lastTap < TAP_MS * 1.5) { holding = true; send({ t: 'btn', b: 'left', down: true }); } // tap, then hold = drag
+      if (start.at - lastTap < TAP_MS * 1.5) { holding = true; send({ t: 'btn', b: 'left', down: true }); } // tap, then hold = drag
+      else if (opts.mode() === 'direct') holdTimer = setTimeout(() => { // still, no second finger: right click
+        holdTimer = null;
+        held = true;
+        click('right');
+        navigator.vibrate?.(30);
+      }, HOLD_MS);
     } else {
+      stopHold();
       fingers = Math.max(fingers, touches.size);
       if (holding) { holding = false; send({ t: 'btn', b: 'left', down: false }); }
     }
@@ -74,7 +87,7 @@ export function attachInput(el: HTMLElement, video: HTMLVideoElement, send: Send
     e.preventDefault();
     const c0 = centre();
     touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (!moved && Math.hypot(e.clientX - start.x, e.clientY - start.y) > MOVE_PX) moved = true;
+    if (!moved && Math.hypot(e.clientX - start.x, e.clientY - start.y) > MOVE_PX) { moved = true; stopHold(); }
     if (touches.size >= 2) { // scroll by the fingers' middle point
       const c1 = centre();
       scrollAcc.x += c0.x - c1.x;
@@ -83,10 +96,9 @@ export function attachInput(el: HTMLElement, video: HTMLVideoElement, send: Send
       if (v || h) { send({ t: 'wheel', v, h }); scrollAcc.y -= v * SCROLL_PX; scrollAcc.x -= h * SCROLL_PX; }
       return;
     }
-    if (fingers > 1) return; // one finger left after a two-finger gesture: ignore until all are up
+    if (fingers > 1 || held) return; // one finger left after a two-finger gesture / after a right click: ignore
     if (opts.mode() === 'direct') {
-      if (moved && !holding) { holding = true; send({ t: 'btn', b: 'left', down: true }); }
-      if (moved) abs(e);
+      if (moved) abs(e); // the pointer follows the finger (button only down in a tap-then-drag)
     } else {
       const k = (opts.screenW() / picture(video).w || 1) * SPEED;
       send({ t: 'rel', dx: (e.clientX - prev.x) * k, dy: (e.clientY - prev.y) * k });
@@ -101,6 +113,8 @@ export function attachInput(el: HTMLElement, video: HTMLVideoElement, send: Send
     if (!touches.delete(e.pointerId)) return;
     e.preventDefault();
     if (touches.size > 0) return; // wait for the last finger
+    stopHold();
+    if (held) return; // already right-clicked
     const quick = performance.now() - start.at < TAP_MS * 2;
     if (holding) { holding = false; send({ t: 'btn', b: 'left', down: false }); lastTap = 0; return; }
     if (moved || !quick) return;
@@ -110,6 +124,7 @@ export function attachInput(el: HTMLElement, video: HTMLVideoElement, send: Send
 
   function cancel(e: PointerEvent) {
     touches.delete(e.pointerId);
+    stopHold();
     if (touches.size === 0 && holding) { holding = false; send({ t: 'btn', b: 'left', down: false }); }
   }
 
@@ -159,10 +174,14 @@ export function keysym(key: string): number | null {
   return cp < 0x100 ? cp : 0x01000000 + cp;
 }
 
+// One message for press + release: a late packet over Wi-Fi can't leave the key down on the PC (it would repeat).
 export function tapKey(send: Send, sym: number) {
-  send({ t: 'key', sym, down: true });
-  send({ t: 'key', sym, down: false });
+  send({ t: 'tap', sym });
 }
+
+// Keys whose down/up are sent as they happen (held on purpose: Ctrl+click, Shift+arrows, ...).
+// Every other key is sent as taps; holding it repeats in the browser (keydown repeats), not on the PC.
+export const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'AltGraph']);
 
 export function sendText(send: Send, text: string) {
   for (const ch of text) {
@@ -180,6 +199,7 @@ export function attachKeyboard(target: HTMLElement, send: Send) {
     const sym = keysym(e.key);
     if (sym === null) return;
     e.preventDefault();
+    if (!MODIFIER_KEYS.has(e.key)) { if (down) tapKey(send, sym); return; } // repeats arrive as more keydowns
     if (down) held.add(sym); else held.delete(sym);
     send({ t: 'key', sym, down });
   };

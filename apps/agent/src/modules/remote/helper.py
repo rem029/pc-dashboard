@@ -187,7 +187,10 @@ class Input:
     {"t":"rel","dx","dy"}     move the pointer by screen pixels (touchpad mode)
     {"t":"btn","b":"left|right|middle","down"}
     {"t":"wheel","v","h"}     scroll steps (v > 0 = down, h > 0 = right)
-    {"t":"key","sym","down"}  X keysym (e.g. 0xff1b Escape)
+    {"t":"key","sym","down"}  X keysym (e.g. 0xff1b Escape); only for keys held on purpose (modifiers)
+    {"t":"tap","sym"}         press + release in one message: a lost/late packet can't leave the key down
+                              (a key held down on the PC repeats; the browser repeats held keys with taps)
+    {"t":"combo","syms"}      press all in order, release in reverse (Ctrl+V, Alt+F4, ...)
     {"t":"release"}           let go of every held key and button
     Held keys/buttons are tracked so they are let go when the session ends (no stuck Ctrl)."""
 
@@ -236,6 +239,15 @@ class Input:
                         self.portal.notify('NotifyPointerAxisDiscrete', '(oa{sv}ui)', axis, max(-20, min(20, steps)))
             elif t == 'key':
                 self.key(int(m['sym']), bool(m.get('down')))
+            elif t == 'tap':
+                self.key(int(m['sym']), True)
+                self.key(int(m['sym']), False)
+            elif t == 'combo':
+                syms = [int(x) for x in m['syms']][:6]
+                for sym in syms:
+                    self.key(sym, True)
+                for sym in reversed(syms):
+                    self.key(sym, False)
             elif t == 'release':
                 self.release()
             elif t == 'clip-set' and self.clipboard:

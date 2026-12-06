@@ -23,16 +23,23 @@ const ALT_TAB_HOLD_MS = 1500;
 // Keep the focus where it is (the phone keyboard's hidden box) when a bar button is pressed.
 const keepFocus = (e: React.MouseEvent | React.PointerEvent) => e.preventDefault();
 
-// A key that is down while the finger/mouse is on the button.
+// A key: one tap on press; held longer = repeated taps (like a real key) until the finger lets go.
+// Taps, not down/up: a release lost on Wi-Fi can't leave the key down on the PC.
+const REPEAT_DELAY_MS = 450, REPEAT_EVERY_MS = 50;
 function Key({ label, name, send }: { label: string; name: string; send: Send }) {
   const sym = k(name);
-  const down = useRef(false);
-  const up = () => { if (down.current) { down.current = false; send({ t: 'key', sym, down: false }); } };
-  useEffect(() => up, []); // removed while pressed: let go
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stop = () => { if (timer.current) { clearTimeout(timer.current); clearInterval(timer.current); timer.current = null; } };
+  useEffect(() => stop, []);
+  function press(e: React.PointerEvent) {
+    keepFocus(e);
+    stop();
+    tapKey(send, sym);
+    timer.current = setTimeout(() => { timer.current = setInterval(() => tapKey(send, sym), REPEAT_EVERY_MS); }, REPEAT_DELAY_MS);
+  }
   return (
-    <button className="small" onMouseDown={keepFocus}
-      onPointerDown={(e) => { keepFocus(e); if (!down.current) { down.current = true; send({ t: 'key', sym, down: true }); } }}
-      onPointerUp={up} onPointerCancel={up} onPointerLeave={up}>{label}</button>
+    <button className="small" onMouseDown={keepFocus} onPointerDown={press}
+      onPointerUp={stop} onPointerCancel={stop} onPointerLeave={stop}>{label}</button>
   );
 }
 
@@ -49,9 +56,7 @@ export function RemoteKeys({ send, sticky, toggleSticky }: { send: Send; sticky:
   useEffect(() => () => { if (altTab.current) { clearTimeout(altTab.current); send({ t: 'key', sym: k('Alt'), down: false }); } }, []);
 
   function combo(keys: string[]) {
-    const syms = keys.map(k);
-    syms.forEach((sym) => send({ t: 'key', sym, down: true }));
-    [...syms].reverse().forEach((sym) => send({ t: 'key', sym, down: false }));
+    send({ t: 'combo', syms: keys.map(k) }); // one message: pressed and released together on the PC
   }
 
   function altTabTap() {
