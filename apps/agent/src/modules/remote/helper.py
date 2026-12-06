@@ -244,10 +244,14 @@ class Stream:
         if self.scale < 1 and w and h:
             scaled = f',width={max(2, round(w * self.scale / 2) * 2)},height={max(2, round(h * self.scale / 2) * 2)}'
         desc = (
-            f'pipewiresrc fd={fd} path={node_id} do-timestamp=true keepalive-time=1000 always-copy=false ! '
-            f'videorate ! video/x-raw,framerate={self.fps}/1 ! '  # portal sends frames only on change; keep a steady rate
+            # Low delay: the portal sends a frame only when the screen changes, and videorate holds each frame
+            # until the next one arrives. Repeating the last frame every frame interval (keepalive) keeps that
+            # wait under one frame (it was up to 1 s). The leaky queue drops old frames instead of piling them up.
+            f'pipewiresrc fd={fd} path={node_id} do-timestamp=true keepalive-time={max(10, 1000 // self.fps)} always-copy=false ! '
+            f'videorate ! video/x-raw,framerate={self.fps}/1 ! '
+            'queue max-size-buffers=1 max-size-bytes=0 max-size-time=0 leaky=downstream ! '
             f'vapostproc ! video/x-raw(memory:VAMemory),format=NV12{scaled} ! '
-            f'vah264enc rate-control=cbr bitrate={self.kbps} key-int-max={self.fps * 2} b-frames=0 ! '
+            f'vah264enc rate-control=cbr bitrate={self.kbps} key-int-max={self.fps * 2} b-frames=0 target-usage=7 ! '  # 7 = fastest
             'video/x-h264,profile=main ! h264parse ! '
             'rtph264pay config-interval=-1 aggregate-mode=zero-latency ! '
             'application/x-rtp,media=video,encoding-name=H264,payload=96,clock-rate=90000 ! '

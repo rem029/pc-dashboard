@@ -115,7 +115,12 @@ export function Remote() {
       c.onopen = () => setChannelOpen(true);
       c.onclose = () => { if (channel.current === c) { channel.current = null; setChannelOpen(false); } };
     };
-    p.ontrack = (e) => { if (video.current) video.current.srcObject = e.streams[0] ?? new MediaStream([e.track]); };
+    p.ontrack = (e) => {
+      // Show frames as soon as they arrive (Chrome otherwise keeps a small buffer against network jitter).
+      const r = e.receiver as RTCRtpReceiver & { jitterBufferTarget?: number | null; playoutDelayHint?: number };
+      if ('jitterBufferTarget' in r) r.jitterBufferTarget = 0;
+      if ('playoutDelayHint' in r) r.playoutDelayHint = 0;
+      if (video.current) video.current.srcObject = e.streams[0] ?? new MediaStream([e.track]); };
     p.onconnectionstatechange = () => {
       if (p.connectionState === 'connected') setPhase('live');
       if (p.connectionState === 'failed') setError('The video connection failed (no route between this device and the PC?)');
@@ -173,17 +178,23 @@ export function Remote() {
     return () => clearTimeout(t);
   }, [phase]);
 
-  // Resolution + fps, every 2 s while live (PoC: to judge quality on the phone).
+  // Resolution, fps, bitrate and the delay added on this device (waiting in the jitter buffer + decoding),
+  // every 2 s while live: to judge quality and lag on the phone.
   useEffect(() => {
     if (phase !== 'live') return;
     let lastBytes = 0, lastTs = 0;
+    let last = { wait: 0, waited: 0, dec: 0, decoded: 0 };
     const t = setInterval(async () => {
       const r = await pc.current?.getStats();
       r?.forEach((s) => {
         if (s.type !== 'inbound-rtp' || s.kind !== 'video') return;
         const kbps = lastTs ? Math.round(((s.bytesReceived - lastBytes) * 8) / (s.timestamp - lastTs)) : 0;
         lastBytes = s.bytesReceived; lastTs = s.timestamp;
-        setStats(`${s.frameWidth ?? '?'}×${s.frameHeight ?? '?'} · ${Math.round(s.framesPerSecond ?? 0)} fps · ${kbps} kbit/s`);
+        const now = { wait: s.jitterBufferDelay ?? 0, waited: s.jitterBufferEmittedCount ?? 0, dec: s.totalDecodeTime ?? 0, decoded: s.framesDecoded ?? 0 };
+        const ms = (a: number, b: number, n: number) => (n > 0 ? Math.round(((a - b) / n) * 1000) : 0);
+        const buffer = ms(now.wait, last.wait, now.waited - last.waited), decode = ms(now.dec, last.dec, now.decoded - last.decoded);
+        last = now;
+        setStats(`${s.frameWidth ?? '?'}×${s.frameHeight ?? '?'} · ${Math.round(s.framesPerSecond ?? 0)} fps · ${kbps} kbit/s · buffer ${buffer} ms · decode ${decode} ms`);
       });
     }, 2000);
     return () => clearInterval(t);
