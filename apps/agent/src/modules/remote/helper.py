@@ -115,7 +115,7 @@ class Portal:
             Gio.DBusCallFlags.NONE, -1, None, None)
         result, fd_list = fds
         fd = fd_list.get(result.unpack()[0])
-        self.on_ready(fd, node_id)
+        self.on_ready(fd, node_id, props.get('size') or (0, 0))
 
     def read_restore(self):
         try:
@@ -141,16 +141,21 @@ class Portal:
 
 # ---- WebRTC pipeline ------------------------------------------------------------------------------------
 class Stream:
-    def __init__(self, fps, kbps):
-        self.fps, self.kbps = fps, kbps
+    def __init__(self, fps, kbps, scale):
+        self.fps, self.kbps, self.scale = fps, kbps, scale
         self.pipe = None
         self.webrtc = None
 
-    def start(self, fd, node_id):
+    def start(self, fd, node_id, size):
+        # Smaller picture for slow networks: the GPU scales it (vapostproc). Encoder wants even sizes.
+        w, h = size
+        scaled = ''
+        if self.scale < 1 and w and h:
+            scaled = f',width={max(2, round(w * self.scale / 2) * 2)},height={max(2, round(h * self.scale / 2) * 2)}'
         desc = (
             f'pipewiresrc fd={fd} path={node_id} do-timestamp=true keepalive-time=1000 always-copy=false ! '
             f'videorate ! video/x-raw,framerate={self.fps}/1 ! '  # portal sends frames only on change; keep a steady rate
-            'vapostproc ! video/x-raw(memory:VAMemory),format=NV12 ! '
+            f'vapostproc ! video/x-raw(memory:VAMemory),format=NV12{scaled} ! '
             f'vah264enc rate-control=cbr bitrate={self.kbps} key-int-max={self.fps * 2} b-frames=0 ! '
             'video/x-h264,profile=main ! h264parse ! '
             'rtph264pay config-interval=-1 aggregate-mode=zero-latency ! '
@@ -218,12 +223,13 @@ if __name__ == '__main__':
     ap.add_argument('--restore-file', default=os.path.expanduser('~/.config/pc-dashboard/remote-restore-token'))
     ap.add_argument('--fps', type=int, default=30)
     ap.add_argument('--kbps', type=int, default=8000)
+    ap.add_argument('--scale', type=float, default=1.0, help='share of the screen width/height to send (0.5 = half)')
     ap.add_argument('--monitor', type=int, default=0, help='index in the shared screens, left to right')
     ap.add_argument('--reset', action='store_true', help='ignore the saved permission: show the share dialog again')
     args = ap.parse_args()
     Gst.init(None)
     loop = GLib.MainLoop()
-    stream = Stream(args.fps, args.kbps)
+    stream = Stream(args.fps, args.kbps, min(1.0, max(0.25, args.scale)))
     portal = Portal(args.restore_file, args.monitor, args.reset, stream.start)
     GLib.io_add_watch(GLib.IOChannel.unix_new(0), GLib.PRIORITY_DEFAULT, GLib.IO_IN | GLib.IO_HUP, on_stdin)
     out({'type': 'state', 'state': 'portal'})

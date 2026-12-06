@@ -5,6 +5,7 @@
 import { randomUUID } from 'node:crypto';
 import { WebSocket } from 'ws';
 import { logger } from '../../shared/log.ts';
+import { isRemoteQuality } from '../../shared/protocol.ts';
 import { agentList, command, notify, wireBrowsers } from './agents.ts';
 import { audit } from './audit.ts';
 import { core } from './settings.ts';
@@ -85,8 +86,10 @@ export function onBrowserSocket(ws: WebSocket) {
     const rid = randomUUID();
     remoteOwners.set(rid, { ws, agentId: m.agentId });
     try {
-      await command(m.agentId, 'remote.start', { rid, monitor: Number(m.monitor) || 0, reset: m.reset === true });
-      audit('web', 'remote.start', `${m.agentId} ${rid}`);
+      const monitor = Number(m.monitor) || 0;
+      const quality = isRemoteQuality(m.quality) ? m.quality : 'normal';
+      await command(m.agentId, 'remote.start', { rid, monitor, reset: m.reset === true, quality });
+      audit('web', 'remote.start', `${m.agentId} ${rid} screen ${monitor + 1} ${quality}`);
       send({ type: 'remote.started', rid });
     } catch (e: any) {
       remoteOwners.delete(rid);

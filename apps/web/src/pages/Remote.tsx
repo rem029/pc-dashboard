@@ -3,11 +3,25 @@
 // comes straight from the PC. The agent makes the offer; this page answers.
 import { useEffect, useRef, useState } from 'react';
 import { useApp, type TermMsg } from '../state.tsx';
-import { Card, Err } from '../ui.tsx';
+import { Card, Err, Seg } from '../ui.tsx';
+import { REMOTE_PRESETS, isRemoteQuality, type RemoteQuality } from '../../../shared/protocol.ts';
 
 type Phase = 'idle' | 'starting' | 'connecting' | 'live' | 'ended';
 type Screen = { x: number; y: number; w: number; h: number };
 const SCREEN_KEY = 'remote.monitor'; // device-only: last screen picked here
+// Quality is chosen per screen and kept on this device (each phone/tablet has its own network).
+const qualityKey = (agentId: string, screen: number) => `remote.quality.${agentId}.${screen}`;
+function savedQuality(agentId: string, screen: number): RemoteQuality {
+  const v = localStorage.getItem(qualityKey(agentId, screen));
+  return isRemoteQuality(v) ? v : 'normal';
+}
+const QUALITY_OPTIONS: [RemoteQuality, string][] = [['high', 'High'], ['normal', 'Normal'], ['low', 'Low'], ['saver', 'Data saver']];
+const QUALITY_TEXT: Record<RemoteQuality, string> = {
+  high: `Sharpest and smoothest: ${REMOTE_PRESETS.high.fps} fps, ${REMOTE_PRESETS.high.kbps / 1000} Mbit/s. For fast Wi-Fi.`,
+  normal: 'The frame rate and bitrate set in Settings → Remote (30 fps, 8 Mbit/s unless changed).',
+  low: `For weak Wi-Fi or mobile data: ¾ size, ${REMOTE_PRESETS.low.fps} fps, ${REMOTE_PRESETS.low.kbps / 1000} Mbit/s.`,
+  saver: `For a bad connection: half size, ${REMOTE_PRESETS.saver.fps} fps, ${REMOTE_PRESETS.saver.kbps / 1000} Mbit/s. Text gets blurry.`,
+};
 const PHASE_TEXT: Record<Phase, string> = {
   idle: 'Not connected', starting: 'Starting…', connecting: 'Connecting…', live: 'Live', ended: 'Ended',
 };
@@ -20,6 +34,9 @@ export function Remote() {
   const [stats, setStats] = useState('');
   const [screens, setScreens] = useState<Screen[]>([]);
   const [screen, setScreen] = useState(() => Number(localStorage.getItem(SCREEN_KEY)) || 0);
+  const [quality, setQuality] = useState<RemoteQuality>(() => savedQuality(agentId, screen));
+  const agentRef = useRef(agentId); // the signal handler below is set up once: read the current PC from here
+  agentRef.current = agentId;
   const heard = useRef(false); // any answer from the PC for the session being started
   const dead = useRef(new Set<string>()); // sessions we stopped: ignore their late messages
   const video = useRef<HTMLVideoElement>(null);
@@ -45,7 +62,7 @@ export function Remote() {
     setError('');
     setNote('');
     heard.current = false;
-    if (!send({ type: 'remote.start', agentId, monitor, reset })) return setError('Not connected to the dashboard');
+    if (!send({ type: 'remote.start', agentId, monitor, reset, quality: savedQuality(agentId, monitor) })) return setError('Not connected to the dashboard');
     setPhase('starting');
   }
 
@@ -53,8 +70,18 @@ export function Remote() {
   function pick(i: number) {
     localStorage.setItem(SCREEN_KEY, String(i));
     setScreen(i);
+    setQuality(savedQuality(agentId, i));
     stop();
     start(i);
+  }
+
+  // A new quality restarts the stream (about a second): frame rate and size can't change on the fly.
+  function pickQuality(q: RemoteQuality) {
+    localStorage.setItem(qualityKey(agentId, screen), q);
+    setQuality(q);
+    if (phase === 'idle' || phase === 'ended') return;
+    stop();
+    start(screen);
   }
 
   function chooseAgain() {
@@ -91,6 +118,7 @@ export function Remote() {
       const m2 = s as unknown as { list: Screen[]; current: number };
       setScreens(m2.list);
       setScreen(m2.current);
+      setQuality(savedQuality(agentRef.current, m2.current));
     }
     else if (s.type === 'error') setError(`PC: ${s.error}`);
     else if (s.type === 'offer') {
@@ -112,7 +140,10 @@ export function Remote() {
   }), [onRemote]);
 
   // End the session when leaving the page or switching PC.
-  useEffect(() => () => stop(), [agentId]);
+  useEffect(() => {
+    setQuality(savedQuality(agentId, screen));
+    return () => stop();
+  }, [agentId]);
 
   // No answer at all (old core/agent, agent offline): don't hang on "Starting…" forever.
   useEffect(() => {
@@ -157,6 +188,11 @@ export function Remote() {
           ))}
         </div>
       )}
+      <div className="row">
+        <span className="muted">Quality{screens.length > 1 ? ` (screen ${screen + 1})` : ''}:</span>
+        <Seg value={quality} options={QUALITY_OPTIONS} onChange={pickQuality} />
+      </div>
+      <p className="muted">{QUALITY_TEXT[quality]} Saved for this screen on this device.</p>
       {screens.length === 1 && <p className="muted">Only one picture is shared (one screen, or "Full workspace"). To switch between screens, press Choose screens again and select every screen in the dialog on the PC.</p>}
       <div id="remote-view">
         <video ref={video} autoPlay muted playsInline />

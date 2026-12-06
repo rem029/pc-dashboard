@@ -48,3 +48,17 @@ export const BROWSER_COMMANDS = [
 export type BrowserCommand = (typeof BROWSER_COMMANDS)[number];
 // Read-only commands: not written to the audit log.
 export const QUIET_COMMANDS: readonly string[] = ['fans.state', 'processes.list', 'actions.list'];
+
+// Remote video quality presets, picked per screen on each viewing device (bad network = pick a lower one).
+// 'normal' uses the fps + bitrate from the PC's Remote settings; the others are fixed.
+// scale = share of the screen's width/height that is sent (0.5 = a quarter of the pixels).
+export const REMOTE_QUALITIES = ['high', 'normal', 'low', 'saver'] as const;
+export type RemoteQuality = (typeof REMOTE_QUALITIES)[number];
+export const REMOTE_PRESETS: Record<Exclude<RemoteQuality, 'normal'>, { fps: number; kbps: number; scale: number }> = {
+  high: { fps: 60, kbps: 16000, scale: 1 },
+  low: { fps: 30, kbps: 3000, scale: 0.75 },
+  saver: { fps: 15, kbps: 1000, scale: 0.5 },
+};
+export function isRemoteQuality(v: unknown): v is RemoteQuality {
+  return (REMOTE_QUALITIES as readonly unknown[]).includes(v);
+}
