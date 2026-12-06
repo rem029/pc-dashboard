@@ -10,7 +10,7 @@
 #                             | {"type":"control","on"} (whether this session accepts input)
 # Logs go to stderr. The helper exits when stdin closes, on "stop", or on any pipeline error.
 # Needs: python3-gobject, GStreamer 1.22+ with pipewire, va, webrtc (+ libnice) plugins.
-import argparse, json, os, sys, random, string, time
+import argparse, base64, ctypes, json, os, shutil, signal, subprocess, sys, random, string, threading, time
 
 import gi
 gi.require_version('Gst', '1.0')
@@ -193,6 +193,7 @@ class Input:
 
     def __init__(self, portal):
         self.portal = portal
+        self.clipboard = None  # set by Stream when the data channel exists
         self.node = None
         self.size = (0, 0)
         self.keys, self.buttons = set(), set()
@@ -237,6 +238,8 @@ class Input:
                 self.key(int(m['sym']), bool(m.get('down')))
             elif t == 'release':
                 self.release()
+            elif t == 'clip-set' and self.clipboard:
+                self.clipboard.set(str(m.get('text') or ''))
         except (ValueError, KeyError, TypeError) as e:
             log('bad input message', text[:100], e)
 
@@ -260,12 +263,88 @@ class Input:
             self.button(code, False)
 
 
+# ---- Clipboard (text) ------------------------------------------------------------------------------------
+CLIP_MAX = 60000  # characters; the data channel takes messages up to ~64 KB
+# Run for every clipboard change by wl-paste --watch (content on stdin): one line per change.
+# Password managers mark secrets (KeePassXC: x-kde-passwordManagerHint) -> never sent.
+CLIP_WATCH = ('wl-paste --list-types | grep -q x-kde-passwordManagerHint && { echo S; exit; }; '
+              'printf T; base64 -w0; echo')
+
+
+def die_with_parent():
+    ctypes.CDLL(None).prctl(1, signal.SIGTERM)  # PR_SET_PDEATHSIG: the watcher stops if the helper dies
+
+
+class Clipboard:
+    """Text clipboard of the PC <-> the browser, over the input data channel (only with --control).
+    helper -> browser: {"t":"clip","text","cut"} (PC copied text; cut = longer than CLIP_MAX, cut short)
+                       {"t":"clip","secret":true} (a password manager copied something: not sent)
+                       {"t":"clip-missing","reason","fix"} (no wl-clipboard: the page shows the fix)
+    browser -> helper: {"t":"clip-set","text"} (put text on the PC clipboard; see Input)
+    Uses wl-clipboard (wl-copy / wl-paste), which works in the background on KDE and wlroots desktops."""
+
+    def __init__(self, send):
+        self.send = send  # send(dict) over the data channel, when open
+        self.last = None  # last message about the PC clipboard (sent again when the channel opens)
+        self.proc = None
+        self.ok = bool(shutil.which('wl-paste') and shutil.which('wl-copy'))
+
+    def start(self):
+        if not self.ok:
+            return
+        self.proc = subprocess.Popen(['wl-paste', '--no-newline', '--type', 'text', '--watch', 'sh', '-c', CLIP_WATCH],
+                                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
+                                     preexec_fn=die_with_parent)
+        threading.Thread(target=self.read, daemon=True).start()
+
+    def read(self):
+        for raw in self.proc.stdout:
+            line = raw.decode().strip()
+            if line == 'S':
+                msg = {'t': 'clip', 'secret': True}
+            elif line.startswith('T'):
+                text = base64.b64decode(line[1:]).decode('utf-8', 'replace')
+                msg = {'t': 'clip', 'text': text[:CLIP_MAX], 'cut': len(text) > CLIP_MAX}
+            else:
+                continue
+            GLib.idle_add(self.changed, msg)
+
+    def changed(self, msg):
+        self.last = msg
+        self.send(msg)
+        return False
+
+    def opened(self):
+        """Data channel open: tell the browser what the PC clipboard holds (or why it can't)."""
+        if not self.ok:
+            self.send({'t': 'clip-missing', 'reason': 'Clipboard sharing needs wl-clipboard (wl-copy / wl-paste) on the PC.',
+                       'fix': 'sudo dnf install wl-clipboard  # Debian/Ubuntu: sudo apt install wl-clipboard; Bazzite has it'})
+        elif self.last:
+            self.send(self.last)
+        return False  # GLib.idle_add: run once
+
+    def set(self, text):
+        if not self.ok:
+            return
+        # wl-copy stays in the background to serve the text (output to /dev/null, else run() waits for it).
+        try:
+            subprocess.run(['wl-copy', '--type', 'text/plain;charset=utf-8'], input=text.encode(), timeout=5,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except subprocess.TimeoutExpired:
+            log('wl-copy took too long')
+
+    def stop(self):
+        if self.proc and self.proc.poll() is None:
+            self.proc.terminate()
+
+
 # ---- WebRTC pipeline ------------------------------------------------------------------------------------
 class Stream:
     def __init__(self, fps, kbps, scale, input_):
         self.fps, self.kbps, self.scale = fps, kbps, scale
         self.input = input_  # None = view only
         self.channel = None
+        self.clipboard = None
         self.pipe = None
         self.webrtc = None
 
@@ -306,8 +385,16 @@ class Stream:
             self.channel = self.webrtc.emit('create-data-channel', 'input', None)
             self.channel.connect('on-message-string', self.input.on_message)
             self.channel.connect('on-close', lambda _c: self.input.release())
+            self.clipboard = Clipboard(self.send_channel)
+            self.input.clipboard = self.clipboard
+            self.channel.connect('on-open', lambda _c: GLib.idle_add(self.clipboard.opened))
+            self.clipboard.start()
         out({'type': 'control', 'on': bool(self.input)})
         self.pipe.set_state(Gst.State.PLAYING)
+
+    def send_channel(self, msg):
+        if self.channel and self.channel.get_property('ready-state') == GstWebRTC.WebRTCDataChannelState.OPEN:
+            self.channel.emit('send-string', json.dumps(msg))
 
     def negotiate(self, w):
         def made(promise, _):
@@ -328,6 +415,8 @@ class Stream:
             self.webrtc.emit('add-ice-candidate', idx, cand)
 
     def stop(self):
+        if self.clipboard:
+            self.clipboard.stop()
         if self.pipe:
             self.pipe.set_state(Gst.State.NULL)
 

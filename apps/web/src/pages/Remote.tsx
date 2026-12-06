@@ -7,6 +7,7 @@ import { useApp, type TermMsg } from '../state.tsx';
 import { Card, Err, Seg } from '../ui.tsx';
 import { attachInput, attachKeyboard, attachPhoneKeyboard, type TouchMode } from './remoteInput.ts';
 import { MODIFIER_SYMS, RemoteKeys } from './RemoteKeys.tsx';
+import { RemoteClipboard, type PcClip } from './RemoteClipboard.tsx';
 import { REMOTE_PRESETS, isRemoteQuality, type RemoteQuality } from '../../../shared/protocol.ts';
 
 type Phase = 'idle' | 'starting' | 'connecting' | 'live' | 'ended';
@@ -46,6 +47,7 @@ export function Remote() {
   modeRef.current = mode;
   const view = useRef<HTMLDivElement>(null);
   const wrap = useRef<HTMLDivElement>(null); // goes full screen: picture + key bar
+  const [pcClip, setPcClip] = useState<PcClip>(null); // what the PC copied last (sent by its helper)
   const [sticky, setSticky] = useState<number[]>([]); // modifiers held down from the key bar
   const stickyRef = useRef<number[]>([]);
   const textBox = useRef<HTMLTextAreaElement>(null);
@@ -85,6 +87,7 @@ export function Remote() {
     setChannelOpen(false);
     setControl(false);
     setStickyList([]); // the helper lets go of held keys when the session ends
+    setPcClip(null);
     if (video.current) video.current.srcObject = null;
     setPhase(next);
     setStats('');
@@ -138,6 +141,13 @@ export function Remote() {
       channel.current = c;
       c.onopen = () => setChannelOpen(true);
       c.onclose = () => { if (channel.current === c) { channel.current = null; setChannelOpen(false); } };
+      c.onmessage = (ev) => { // from the PC: clipboard news (RemoteClipboard.tsx)
+        try {
+          const m = JSON.parse(String(ev.data));
+          if (m.t === 'clip') setPcClip({ text: m.text, cut: m.cut, secret: m.secret });
+          if (m.t === 'clip-missing') setPcClip({ missing: { reason: m.reason, fix: m.fix } });
+        } catch { /* not JSON: ignore */ }
+      };
     };
     p.ontrack = (e) => {
       // Show frames as soon as they arrive (Chrome otherwise keeps a small buffer against network jitter).
@@ -292,6 +302,7 @@ export function Remote() {
       </div>
       {canControl && <RemoteKeys send={tx} sticky={sticky} toggleSticky={toggleSticky} />}
       </div>
+      {canControl && <RemoteClipboard send={tx} pc={pcClip} />}
       {stats && <p className="muted mono">{stats}</p>}
       <p><button className="small" onClick={chooseAgain} disabled={!connected || !agentId}>Choose screens again</button> <span className="muted">Opens the share dialog on the PC (someone has to click it there).</span></p>
     </Card>

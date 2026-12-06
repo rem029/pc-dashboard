@@ -272,3 +272,6 @@ button.link.inline { padding: 0 4px; font-size: 12px; min-height: 0; vertical-al
 .remote-keybar form { flex-wrap: nowrap; }
 .remote-keybar form input { flex: 1; min-width: 0; }
 #remote-view .remote-keys { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; resize: none; font-size: 16px; pointer-events: none; }
+.remote-clip { display: flex; flex-direction: column; gap: 6px; }
+.remote-clip .row { flex-wrap: nowrap; min-width: 0; }
+.remote-clip .clip-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: 'JetBrains Mono', ui-monospace, monospace; user-select: text; -webkit-user-select: text; }

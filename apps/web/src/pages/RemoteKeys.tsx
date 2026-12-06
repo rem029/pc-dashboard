@@ -6,6 +6,7 @@
 // - Buttons don't take the focus, so the phone keyboard stays open while using them.
 import { useEffect, useRef, useState } from 'react';
 import { keysym, sendText, tapKey } from './remoteInput.ts';
+import { pasteOnPc } from './RemoteClipboard.tsx';
 
 type Send = (m: object) => void;
 const k = (name: string) => keysym(name) as number;
@@ -65,9 +66,11 @@ export function RemoteKeys({ send, sticky, toggleSticky }: { send: Send; sticky:
     send({ t: 'btn', b, down: false });
   }
 
-  function typeText(enter: boolean) {
-    sendText(send, text);
-    if (enter) tapKey(send, k('Enter'));
+  // Paste = through the PC clipboard, in one go (best for long text). Type = key by key (works where
+  // pasting is blocked, e.g. some login screens and games).
+  function fromTextBox(paste: boolean) {
+    if (paste) pasteOnPc(send, text);
+    else sendText(send, text);
     setText('');
   }
 
@@ -86,11 +89,11 @@ export function RemoteKeys({ send, sticky, toggleSticky }: { send: Send; sticky:
         <Btn label={more ? 'Less' : 'More keys'} active={more} on={() => setMore(!more)} />
       </div>
       {more && <div className="keyrow">{MORE.map(([label, name]) => <Key key={name} label={label} name={name} send={send} />)}</div>}
-      <form className="row" onSubmit={(e) => { e.preventDefault(); typeText(false); }}>
+      <form className="row" onSubmit={(e) => { e.preventDefault(); fromTextBox(true); }}>
         <input type="text" value={text} onChange={(e) => setText(e.target.value)} placeholder="Text to type on the PC (paste works)"
           aria-label="Text to type on the PC" autoCapitalize="off" autoComplete="off" spellCheck={false} />
-        <button className="small" type="submit" disabled={!text}>Type</button>
-        <button className="small" type="button" disabled={!text} onClick={() => typeText(true)}>Type + Enter</button>
+        <button className="small" type="submit" disabled={!text}>Paste on PC</button>
+        <button className="small" type="button" disabled={!text} onClick={() => fromTextBox(false)}>Type</button>
       </form>
     </div>
   );
