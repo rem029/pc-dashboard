@@ -40,14 +40,16 @@ export function checkLinux(): Availability {
 
 // monitor = index in the shared screens (left to right); reset = forget the saved permission (share dialog again).
 // video.scale = share of the screen's width/height sent (1 = full size).
-export function startRemote(rid: string, video: { fps: number; kbps: number; scale: number }, monitor: number, reset: boolean, send: Send) {
+// control = remote desktop session: the viewer's mouse + keyboard reach this PC (data channel in the helper).
+export function startRemote(rid: string, video: { fps: number; kbps: number; scale: number }, monitor: number, reset: boolean, control: boolean, send: Send) {
   stopRemote();
   const { fps, kbps, scale } = video;
   const args = [HELPER, '--fps', String(fps), '--kbps', String(kbps), '--scale', String(scale), '--monitor', String(monitor)];
   if (reset) args.push('--reset');
+  if (control) args.push('--control');
   const proc = spawn('python3', args, { stdio: ['pipe', 'pipe', 'pipe'] });
   current = { rid, proc };
-  log.info(`start ${rid}`, { pid: proc.pid, fps, kbps, scale, monitor, reset });
+  log.info(`start ${rid}`, { pid: proc.pid, fps, kbps, scale, monitor, reset, control });
   createInterface({ input: proc.stdout! }).on('line', (line) => {
     let m: any;
     try { m = JSON.parse(line); } catch { return log.warn('bad helper line', line.slice(0, 100)); }

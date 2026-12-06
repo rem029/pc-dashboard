@@ -258,3 +258,8 @@ button.link.inline { padding: 0 4px; font-size: 12px; min-height: 0; vertical-al
 #remote-view { position: relative; aspect-ratio: 16 / 9; max-height: calc(100dvh - 260px); width: 100%; background: #0e0f12; border: var(--bw) solid var(--border); border-radius: var(--r); box-shadow: var(--sh) var(--sh) 0 var(--shadow); overflow: hidden; }
 #remote-view video { width: 100%; height: 100%; object-fit: contain; display: block; }
 #remote-view .empty { position: absolute; inset: 0; display: grid; place-items: center; color: #a3a19a; }
+/* Remote control: the picture takes every touch (no page scroll/zoom); the hidden box opens the phone keyboard. */
+#remote-view.control { touch-action: none; user-select: none; -webkit-user-select: none; outline: none; }
+#remote-view.control:focus-visible { outline: 3px solid var(--shadow); }
+#remote-view:fullscreen { aspect-ratio: auto; max-height: none; border: 0; border-radius: 0; box-shadow: none; }
+#remote-view .remote-keys { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; resize: none; font-size: 16px; pointer-events: none; }

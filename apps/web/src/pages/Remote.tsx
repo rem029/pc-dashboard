@@ -1,9 +1,11 @@
-// Remote page (PoC, view only): asks the agent for a WebRTC video of its screen. Core relays the
+// Remote page: asks the agent for a WebRTC video of its screen (+ mouse/keyboard when the PC allows control,
+// sent over the data channel the agent opens; see remoteInput.ts). Core relays the
 // signaling over the page's WebSocket (remote.start / remote.signal / remote.stop); the video itself
 // comes straight from the PC. The agent makes the offer; this page answers.
 import { useEffect, useRef, useState } from 'react';
 import { useApp, type TermMsg } from '../state.tsx';
 import { Card, Err, Seg } from '../ui.tsx';
+import { attachInput, attachKeyboard, attachPhoneKeyboard, type TouchMode } from './remoteInput.ts';
 import { REMOTE_PRESETS, isRemoteQuality, type RemoteQuality } from '../../../shared/protocol.ts';
 
 type Phase = 'idle' | 'starting' | 'connecting' | 'live' | 'ended';
@@ -22,6 +24,7 @@ const QUALITY_TEXT: Record<RemoteQuality, string> = {
   low: `For weak Wi-Fi or mobile data: ¾ size, ${REMOTE_PRESETS.low.fps} fps, ${REMOTE_PRESETS.low.kbps / 1000} Mbit/s.`,
   saver: `For a bad connection: half size, ${REMOTE_PRESETS.saver.fps} fps, ${REMOTE_PRESETS.saver.kbps / 1000} Mbit/s. Text gets blurry.`,
 };
+const MODE_KEY = 'remote.touchMode'; // device-only
 const PHASE_TEXT: Record<Phase, string> = {
   idle: 'Not connected', starting: 'Starting…', connecting: 'Connecting…', live: 'Live', ended: 'Ended',
 };
@@ -35,6 +38,14 @@ export function Remote() {
   const [screens, setScreens] = useState<Screen[]>([]);
   const [screen, setScreen] = useState(() => Number(localStorage.getItem(SCREEN_KEY)) || 0);
   const [quality, setQuality] = useState<RemoteQuality>(() => savedQuality(agentId, screen));
+  const [control, setControl] = useState(false); // this session accepts input (PC setting)
+  const [channelOpen, setChannelOpen] = useState(false);
+  const [mode, setMode] = useState<TouchMode>(() => (localStorage.getItem(MODE_KEY) === 'direct' ? 'direct' : 'touchpad'));
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+  const view = useRef<HTMLDivElement>(null);
+  const textBox = useRef<HTMLTextAreaElement>(null);
+  const channel = useRef<RTCDataChannel | null>(null);
   const agentRef = useRef(agentId); // the signal handler below is set up once: read the current PC from here
   agentRef.current = agentId;
   const heard = useRef(false); // any answer from the PC for the session being started
@@ -47,6 +58,9 @@ export function Remote() {
   function close(next: Phase) {
     pc.current?.close();
     pc.current = null;
+    channel.current = null;
+    setChannelOpen(false);
+    setControl(false);
     if (video.current) video.current.srcObject = null;
     setPhase(next);
     setStats('');
@@ -95,6 +109,12 @@ export function Remote() {
     p.onicecandidate = (e) => {
       if (e.candidate) send({ type: 'remote.signal', rid: id, msg: { type: 'ice', candidate: e.candidate.candidate, sdpMLineIndex: e.candidate.sdpMLineIndex ?? 0 } });
     };
+    p.ondatachannel = (e) => { // only made by the PC when control is allowed
+      const c = e.channel;
+      channel.current = c;
+      c.onopen = () => setChannelOpen(true);
+      c.onclose = () => { if (channel.current === c) { channel.current = null; setChannelOpen(false); } };
+    };
     p.ontrack = (e) => { if (video.current) video.current.srcObject = e.streams[0] ?? new MediaStream([e.track]); };
     p.onconnectionstatechange = () => {
       if (p.connectionState === 'connected') setPhase('live');
@@ -120,6 +140,7 @@ export function Remote() {
       setScreen(m2.current);
       setQuality(savedQuality(agentRef.current, m2.current));
     }
+    else if (s.type === 'control') setControl((s as unknown as { on: boolean }).on);
     else if (s.type === 'error') setError(`PC: ${s.error}`);
     else if (s.type === 'offer') {
       setNote('');
@@ -168,15 +189,40 @@ export function Remote() {
     return () => clearInterval(t);
   }, [phase]);
 
+  // Input: only while live and the PC opened the input channel.
+  const canControl = phase === 'live' && control && channelOpen;
+  const screenW = useRef(0); // the PC screen's width (touchpad speed)
+  screenW.current = screens[screen]?.w || video.current?.videoWidth || 1920;
+  useEffect(() => {
+    if (!canControl || !view.current || !video.current || !textBox.current) return;
+    const tx = (m: object) => { if (channel.current?.readyState === 'open') channel.current.send(JSON.stringify(m)); };
+    const offs = [
+      attachInput(view.current, video.current, tx, { mode: () => modeRef.current, screenW: () => screenW.current }),
+      attachKeyboard(view.current, tx),
+      attachPhoneKeyboard(textBox.current, tx),
+    ];
+    return () => offs.forEach((off) => off());
+  }, [canControl]);
+
+  function pickMode(m: TouchMode) {
+    localStorage.setItem(MODE_KEY, m);
+    setMode(m);
+  }
+
+  // Phone: focusing the hidden box opens the on-screen keyboard (must happen inside the tap).
+  function showKeyboard() {
+    textBox.current?.focus();
+  }
+
   const busy = phase === 'starting' || phase === 'connecting' || phase === 'live';
   return (
     <Card
       title={<>Remote <span className={`chip ${phase === 'live' ? 'ok' : busy ? 'warm' : ''}`}><span className="dot" />{PHASE_TEXT[phase]}</span></>}
       right={busy
-        ? <><button className="small" onClick={() => video.current?.requestFullscreen()} disabled={phase !== 'live'}>Full screen</button> <button className="small danger" onClick={stop}>Stop</button></>
+        ? <><button className="small" onClick={() => view.current?.requestFullscreen()} disabled={phase !== 'live'}>Full screen</button> <button className="small danger" onClick={stop}>Stop</button></>
         : <button className="small" onClick={() => start()} disabled={!connected || !agentId}>Start viewing</button>}
     >
-      <p className="muted">View only (proof of concept): you see the PC's screen, you can't click or type yet.</p>
+      {phase === 'live' && !control && <p className="muted">View only: this PC doesn't allow control. Turn on "Allow remote control" in Settings → Remote control, then start again.</p>}
       {note && <p className="muted">{note}</p>}
       <Err msg={error} />
       {screens.length > 1 && (
@@ -194,8 +240,19 @@ export function Remote() {
       </div>
       <p className="muted">{QUALITY_TEXT[quality]} Saved for this screen on this device.</p>
       {screens.length === 1 && <p className="muted">Only one picture is shared (one screen, or "Full workspace"). To switch between screens, press Choose screens again and select every screen in the dialog on the PC.</p>}
-      <div id="remote-view">
+      {canControl && (
+        <div className="row">
+          <span className="muted">Touch:</span>
+          <Seg value={mode} options={[['touchpad', 'Touchpad'], ['direct', 'Direct']]} onChange={pickMode} />
+          <button className="small" onClick={showKeyboard}>Keyboard</button>
+        </div>
+      )}
+      {canControl && <p className="muted">{mode === 'touchpad'
+        ? 'Touchpad: drag to move the pointer, tap = click, tap then hold and drag = drag, two-finger tap = right click, two-finger drag = scroll.'
+        : 'Direct: tap = click there, drag = drag there, two-finger tap = right click, two-finger drag = scroll.'} With a mouse or keyboard: click the picture, then use them as usual.</p>}
+      <div id="remote-view" ref={view} tabIndex={canControl ? 0 : -1} className={canControl ? 'control' : ''}>
         <video ref={video} autoPlay muted playsInline />
+        <textarea ref={textBox} className="remote-keys" aria-label="Type on the PC" autoCapitalize="off" autoComplete="off" spellCheck={false} />
         {!busy && <div className="empty">{phase === 'ended' ? 'The session ended.' : 'Press Start viewing.'}</div>}
       </div>
       {stats && <p className="muted mono">{stats}</p>}

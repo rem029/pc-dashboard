@@ -3,8 +3,11 @@
 # PipeWire -> VA-API H.264 -> GStreamer webrtcbin. The agent starts one helper per remote session and
 # talks to it with JSON lines:
 #   stdin  (agent -> helper): {"type":"answer","sdp"} | {"type":"ice","candidate","sdpMLineIndex"} | {"type":"stop"}
+# With --control the portal RemoteDesktop session is used instead (screen + mouse + keyboard): the browser sends
+# input as JSON strings over the WebRTC data channel "input" (see Input below); without it the channel is not made.
 #   stdout (helper -> agent): {"type":"offer","sdp"} | {"type":"ice",...} | {"type":"state","state"} | {"type":"error","error"}
 #                             | {"type":"monitors","list":[{x,y,w,h}],"current"} (every screen the user shared, left to right)
+#                             | {"type":"control","on"} (whether this session accepts input)
 # Logs go to stderr. The helper exits when stdin closes, on "stop", or on any pipeline error.
 # Needs: python3-gobject, GStreamer 1.22+ with pipewire, va, webrtc (+ libnice) plugins.
 import argparse, json, os, sys, random, string
@@ -18,6 +21,7 @@ from gi.repository import Gio, GLib, Gst, GstWebRTC, GstSdp
 PORTAL = 'org.freedesktop.portal.Desktop'
 PORTAL_PATH = '/org/freedesktop/portal/desktop'
 SCREENCAST = 'org.freedesktop.portal.ScreenCast'
+REMOTEDESKTOP = 'org.freedesktop.portal.RemoteDesktop'
 
 
 def log(*a):
@@ -41,19 +45,21 @@ def token():
 
 # ---- portal ---------------------------------------------------------------------------------------------
 class Portal:
-    """ScreenCast: CreateSession -> SelectSources -> Start -> OpenPipeWireRemote. Each step answers through a
-    Request object's Response signal; the user sees KDE's "share screen" dialog at SelectSources/Start unless a
-    saved restore token is still valid."""
+    """ScreenCast: CreateSession -> SelectSources -> Start -> OpenPipeWireRemote.
+    RemoteDesktop (control): CreateSession -> SelectDevices -> SelectSources (ScreenCast) -> Start -> OpenPipeWireRemote.
+    Each step answers through a Request object's Response signal; the user sees KDE's dialog at Start unless a
+    saved restore token is still valid. Remote desktop has its own token (the permission includes input)."""
 
-    def __init__(self, restore_file, monitor, reset, on_ready):
-        self.monitor, self.reset = monitor, reset
+    def __init__(self, restore_file, monitor, reset, control, on_ready):
+        self.monitor, self.reset, self.control = monitor, reset, control
+        self.main_iface = REMOTEDESKTOP if control else SCREENCAST
         self.bus = Gio.bus_get_sync(Gio.BusType.SESSION)
         self.sender = self.bus.get_unique_name()[1:].replace('.', '_')
         self.restore_file = restore_file
         self.on_ready = on_ready
         self.session = None
 
-    def call(self, method, signature, params, on_response):
+    def call(self, method, signature, params, on_response, iface=None):
         t = token()
         req_path = f'{PORTAL_PATH}/request/{self.sender}/{t}'
         sub = None
@@ -70,7 +76,7 @@ class Portal:
         params[-1]['handle_token'] = GLib.Variant('s', t)
         variant = GLib.Variant(signature, tuple(params))
         try:
-            self.bus.call_sync(PORTAL, PORTAL_PATH, SCREENCAST, method, variant, None, Gio.DBusCallFlags.NONE, -1, None)
+            self.bus.call_sync(PORTAL, PORTAL_PATH, iface or self.main_iface, method, variant, None, Gio.DBusCallFlags.NONE, -1, None)
         except GLib.Error as e:
             self.bus.signal_unsubscribe(sub)
             fail(f'{method}: {e.message}')
@@ -80,17 +86,25 @@ class Portal:
 
     def created(self, results):
         self.session = results['session_handle']
-        log('session', self.session)
+        log('session', self.session, 'control' if self.control else 'view only')
+        keep = {'persist_mode': GLib.Variant('u', 2)}  # keep the permission until revoked
+        saved = None if self.reset else self.read_restore()
+        if saved:
+            keep['restore_token'] = GLib.Variant('s', saved)
+        if self.control:  # remote desktop: the permission (and its token) lives on SelectDevices
+            devices = {'types': GLib.Variant('u', 1 | 2), **keep}  # keyboard + pointer
+            self.call('SelectDevices', '(oa{sv})', [self.session, devices], lambda _r: self.select_sources({}))
+        else:
+            self.select_sources(keep)
+
+    def select_sources(self, extra):
         opts = {
             'types': GLib.Variant('u', 1),          # monitors
             'multiple': GLib.Variant('b', True),   # user picks every screen once; we switch between them
             'cursor_mode': GLib.Variant('u', 2),    # cursor drawn into the video
-            'persist_mode': GLib.Variant('u', 2),   # keep the permission until revoked
+            **extra,
         }
-        saved = None if self.reset else self.read_restore()
-        if saved:
-            opts['restore_token'] = GLib.Variant('s', saved)
-        self.call('SelectSources', '(oa{sv})', [self.session, opts], self.selected)
+        self.call('SelectSources', '(oa{sv})', [self.session, opts], self.selected, SCREENCAST)
 
     def selected(self, _results):
         self.call('Start', '(osa{sv})', [self.session, '', {}], self.started)
@@ -115,6 +129,8 @@ class Portal:
             Gio.DBusCallFlags.NONE, -1, None, None)
         result, fd_list = fds
         fd = fd_list.get(result.unpack()[0])
+        if self.control and not (results.get('devices', 0) & 3):
+            log('warning: the dialog gave no keyboard/mouse access, view only')
         self.on_ready(fd, node_id, props.get('size') or (0, 0))
 
     def read_restore(self):
@@ -130,6 +146,19 @@ class Portal:
             f.write(value)
         os.chmod(self.restore_file, 0o600)
 
+    def notify(self, method, signature, *args):
+        """Send one input event (RemoteDesktop.Notify*). Async: calls on one connection stay in order."""
+        if not self.session:
+            return
+        self.bus.call(PORTAL, PORTAL_PATH, REMOTEDESKTOP, method, GLib.Variant(signature, (self.session, {}, *args)),
+                      None, Gio.DBusCallFlags.NONE, -1, None, self.notified, method)
+
+    def notified(self, bus, res, method):
+        try:
+            bus.call_finish(res)
+        except GLib.Error as e:
+            log(f'{method} failed: {e.message}')
+
     def close(self):
         if self.session:
             try:
@@ -139,16 +168,78 @@ class Portal:
                 pass
 
 
+# ---- input (control only) -------------------------------------------------------------------------------
+BUTTONS = {'left': 0x110, 'right': 0x111, 'middle': 0x112}  # Linux evdev BTN_LEFT / BTN_RIGHT / BTN_MIDDLE
+
+
+class Input:
+    """Data channel messages from the browser -> portal input events. Messages (JSON):
+    {"t":"abs","x","y"}       pointer to a spot, x/y = 0..1 of the shown screen
+    {"t":"rel","dx","dy"}     move the pointer by screen pixels (touchpad mode)
+    {"t":"btn","b":"left|right|middle","down"}
+    {"t":"wheel","v","h"}     scroll steps (v > 0 = down, h > 0 = right)
+    {"t":"key","sym","down"}  X keysym (e.g. 0xff1b Escape)
+    {"t":"release"}           let go of every held key and button
+    Held keys/buttons are tracked so they are let go when the session ends (no stuck Ctrl)."""
+
+    def __init__(self, portal):
+        self.portal = portal
+        self.node = None
+        self.size = (0, 0)
+        self.keys, self.buttons = set(), set()
+
+    def on_message(self, _channel, text):
+        try:
+            m = json.loads(text)
+            t = m.get('t')
+            if t == 'abs' and self.node is not None and self.size[0]:
+                x = min(1.0, max(0.0, float(m['x']))) * (self.size[0] - 1)
+                y = min(1.0, max(0.0, float(m['y']))) * (self.size[1] - 1)
+                self.portal.notify('NotifyPointerMotionAbsolute', '(oa{sv}udd)', self.node, x, y)
+            elif t == 'rel':
+                self.portal.notify('NotifyPointerMotion', '(oa{sv}dd)', float(m['dx']), float(m['dy']))
+            elif t == 'btn' and m.get('b') in BUTTONS:
+                self.button(BUTTONS[m['b']], bool(m.get('down')))
+            elif t == 'wheel':
+                for axis, steps in ((0, int(m.get('v') or 0)), (1, int(m.get('h') or 0))):
+                    if steps:
+                        self.portal.notify('NotifyPointerAxisDiscrete', '(oa{sv}ui)', axis, max(-20, min(20, steps)))
+            elif t == 'key':
+                self.key(int(m['sym']), bool(m.get('down')))
+            elif t == 'release':
+                self.release()
+        except (ValueError, KeyError, TypeError) as e:
+            log('bad input message', text[:100], e)
+
+    def button(self, code, down):
+        (self.buttons.add if down else self.buttons.discard)(code)
+        self.portal.notify('NotifyPointerButton', '(oa{sv}iu)', code, 1 if down else 0)
+
+    def key(self, sym, down):
+        (self.keys.add if down else self.keys.discard)(sym)
+        self.portal.notify('NotifyKeyboardKeysym', '(oa{sv}iu)', sym, 1 if down else 0)
+
+    def release(self):
+        for sym in list(self.keys):
+            self.key(sym, False)
+        for code in list(self.buttons):
+            self.button(code, False)
+
+
 # ---- WebRTC pipeline ------------------------------------------------------------------------------------
 class Stream:
-    def __init__(self, fps, kbps, scale):
+    def __init__(self, fps, kbps, scale, input_):
         self.fps, self.kbps, self.scale = fps, kbps, scale
+        self.input = input_  # None = view only
+        self.channel = None
         self.pipe = None
         self.webrtc = None
 
     def start(self, fd, node_id, size):
         # Smaller picture for slow networks: the GPU scales it (vapostproc). Encoder wants even sizes.
         w, h = size
+        if self.input:
+            self.input.node, self.input.size = node_id, (w, h)
         scaled = ''
         if self.scale < 1 and w and h:
             scaled = f',width={max(2, round(w * self.scale / 2) * 2)},height={max(2, round(h * self.scale / 2) * 2)}'
@@ -171,6 +262,12 @@ class Stream:
         bus = self.pipe.get_bus()
         bus.add_signal_watch()
         bus.connect('message::error', lambda _b, m: fail(f'pipeline: {m.parse_error()[0].message}'))
+        if self.input:  # the data channel must exist before the offer is made
+            self.pipe.set_state(Gst.State.READY)
+            self.channel = self.webrtc.emit('create-data-channel', 'input', None)
+            self.channel.connect('on-message-string', self.input.on_message)
+            self.channel.connect('on-close', lambda _c: self.input.release())
+        out({'type': 'control', 'on': bool(self.input)})
         self.pipe.set_state(Gst.State.PLAYING)
 
     def negotiate(self, w):
@@ -226,17 +323,23 @@ if __name__ == '__main__':
     ap.add_argument('--scale', type=float, default=1.0, help='share of the screen width/height to send (0.5 = half)')
     ap.add_argument('--monitor', type=int, default=0, help='index in the shared screens, left to right')
     ap.add_argument('--reset', action='store_true', help='ignore the saved permission: show the share dialog again')
+    ap.add_argument('--control', action='store_true', help='remote desktop: also accept mouse + keyboard from the viewer')
     args = ap.parse_args()
     Gst.init(None)
     loop = GLib.MainLoop()
-    stream = Stream(args.fps, args.kbps, min(1.0, max(0.25, args.scale)))
-    portal = Portal(args.restore_file, args.monitor, args.reset, stream.start)
+    restore_file = args.restore_file + ('-control' if args.control else '')  # different permission = own token
+    portal = Portal(restore_file, args.monitor, args.reset, args.control, None)
+    inp = Input(portal) if args.control else None
+    stream = Stream(args.fps, args.kbps, min(1.0, max(0.25, args.scale)), inp)
+    portal.on_ready = stream.start
     GLib.io_add_watch(GLib.IOChannel.unix_new(0), GLib.PRIORITY_DEFAULT, GLib.IO_IN | GLib.IO_HUP, on_stdin)
     out({'type': 'state', 'state': 'portal'})
     portal.start()
     try:
         loop.run()
     finally:
+        if inp:
+            inp.release()
         stream.stop()
         portal.close()
         log('bye')
