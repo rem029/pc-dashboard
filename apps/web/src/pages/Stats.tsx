@@ -10,18 +10,47 @@ import { ask } from '../dialog.tsx';
 import { LineChart } from '../LineChart.tsx';
 import { setView, useLayout, useView } from '../prefs.ts';
 import { BLOCKS, cleanLayout, flexFor, type BlockId, type Layout } from '../statsLayout.ts';
-import { LayoutEditor } from './StatsLayoutEditor.tsx';
+import { CellBar, EditBar, HiddenTray, RowTools, SepEdit, useLayoutDrag } from './StatsLayoutEdit.tsx';
 import { coresHint, groupProcs, withAppNames } from './procs.ts';
 import type { Page } from '../App.tsx';
 
 export function Stats({ go }: { go: (p: Page) => void }) {
   const { sample, sampleAt, stale, connected, agentId } = useApp();
   const saved = useLayout();
-  const [draft, setDraft] = useState<Layout | null>(null); // set while the editor is open; the page shows it live
+  const [draft, setDraft] = useState<Layout | null>(null); // set while editing: the page itself is the editor
+  const editing = draft != null;
   const layout = draft ?? saved;
+  const dnd = useLayoutDrag(layout, setDraft);
   const since = new Date(sampleAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-  const shows = (id: BlockId) => id !== 'gpu' || !sample || !!sample.gpu; // no GPU on this PC = no empty cell
+  // No GPU on this PC = no empty cell (while editing it shows, so it can be moved or hidden).
+  const shows = (id: BlockId) => editing || id !== 'gpu' || !sample || !!sample.gpu;
   const empty = !layout.some((r) => r.type === 'row' && r.items.length);
+  const blockRows = layout.map((r, i) => (r.type === 'row' ? i : -1)).filter((i) => i >= 0);
+
+  const row = (r: Layout[number], ri: number) => {
+    if (r.type === 'sep') return editing
+      ? <SepEdit dnd={dnd} ri={ri} label={r.label} key={`r${ri}`} />
+      : <div className="lsep" key={`r${ri}`}>{r.label && <span>{r.label}</span>}</div>;
+    const items = r.items.filter((it) => shows(it.id));
+    if (!editing && !items.length) return null;
+    const spot = dnd.spotIn(ri);
+    return (
+      <div className={`lrow-wrap${dnd.liftedRow === ri ? ' lifted' : ''}${spot >= 0 ? ' drop-in' : ''}`} key={`r${ri}`} data-row data-drop="row" data-ri={ri}>
+        {editing && <RowTools dnd={dnd} ri={ri} n={blockRows.indexOf(ri) + 1} />}
+        <div className="lrow">
+          {items.map((it, ii) => (
+            <div key={it.id} data-chip style={flexFor(it.w, 14)}
+              className={`lcell${stale && STALE_GREY.has(it.id) ? ' stale' : ''}${dnd.liftedBlock === it.id ? ' lifted' : ''}${spot === ii ? ' drop-before' : ''}${spot === items.length && ii === items.length - 1 ? ' drop-after' : ''}`}>
+              {editing && <CellBar dnd={dnd} ri={ri} ii={ii} id={it.id} w={it.w} />}
+              <div className="lcell-body"><Block id={it.id} go={go} /></div>
+            </div>
+          ))}
+          {editing && !items.length && <div className="lrow-empty">Empty row: drop a block here (removed when saved).</div>}
+        </div>
+      </div>
+    );
+  };
+
   return (
     <section>
       {sample && stale && (
@@ -29,23 +58,16 @@ export function Stats({ go }: { go: (p: Page) => void }) {
           No live data {connected ? `from ${agentId}` : '(this page lost its connection)'} since {since}. The values below are old.
         </p>
       )}
-      {draft
-        ? <LayoutEditor draft={draft} onChange={setDraft} close={() => setDraft(null)} />
+      {editing
+        ? <EditBar draft={draft} onChange={setDraft} close={() => setDraft(null)} />
         : <div className="layout-bar"><button className="small" onClick={() => setDraft(cleanLayout(saved, true))}>Edit layout</button></div>}
-      <div className="layout">
-        {layout.map((r, ri) => r.type === 'sep'
-          ? <div className="lsep" key={ri}>{r.label && <span>{r.label}</span>}</div>
-          : r.items.some((it) => shows(it.id)) && (
-            <div className="lrow" key={ri}>
-              {r.items.filter((it) => shows(it.id)).map((it) => (
-                <div key={it.id} className={`lcell${stale && STALE_GREY.has(it.id) ? ' stale' : ''}`} style={flexFor(it.w, 14)}>
-                  <Block id={it.id} go={go} />
-                </div>
-              ))}
-            </div>
-          ))}
-        {empty && <p className="dim">Nothing is placed on this page. Press Edit layout to add blocks.</p>}
+      {editing && <HiddenTray dnd={dnd} render={(id) => <Block id={id} go={go} />} />}
+      <div className={`layout${editing ? ' editing' : ''}${dnd.dragging === 'block' ? ' dragging-block' : ''}`} ref={dnd.listRef}>
+        {layout.flatMap((r, ri) => (editing ? [dnd.gap(ri), row(r, ri)] : [row(r, ri)]))}
+        {editing && dnd.gap(layout.length)}
+        {empty && !editing && <p className="dim">Nothing is placed on this page. Press Edit layout to add blocks.</p>}
       </div>
+      {dnd.ghost}
     </section>
   );
 }
@@ -91,7 +113,7 @@ function CpuTile({ s }: { s: Sample }) {
 
 function GpuTile({ s }: { s: Sample }) {
   const g = s.gpu;
-  if (!g) return null;
+  if (!g) return <div className="card tile"><span className="k">Graphics</span><p className="dim">No graphics card found on this PC.</p></div>;
   return (
     <div className="card tile">
       <div className="top"><span className="k">Graphics</span><TempChip v={g.junction} lim={LIMITS.gpuJunction} /></div>
