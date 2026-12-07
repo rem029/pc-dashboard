@@ -1,5 +1,5 @@
-// Stats page: tiles (CPU, GPU, memory, power, drives), fans, top processes, history charts.
-import { useEffect, useMemo, useState } from 'react';
+// Stats page: blocks (CPU, GPU, memory, power, drives, fans, top processes, history) placed by the device's layout (statsLayout.ts).
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import type { Sample } from '../../../shared/protocol.ts';
 import type { HistoryReply } from '../../../shared/api.ts';
 import { api, cmd, errorText } from '../api.ts';
@@ -8,13 +8,20 @@ import { LIMITS, ghz, n0, n1, usageLevel } from '../format.ts';
 import { Bar, Card, Err, Kv, Seg, TempChip } from '../ui.tsx';
 import { ask } from '../dialog.tsx';
 import { LineChart } from '../LineChart.tsx';
-import { setView, useView } from '../prefs.ts';
+import { setView, useLayout, useView } from '../prefs.ts';
+import { BLOCKS, FRACTION, cleanLayout, type BlockId, type Layout, type Width } from '../statsLayout.ts';
+import { LayoutEditor } from './StatsLayoutEditor.tsx';
 import { coresHint, groupProcs, withAppNames } from './procs.ts';
 import type { Page } from '../App.tsx';
 
 export function Stats({ go }: { go: (p: Page) => void }) {
   const { sample, sampleAt, stale, connected, agentId } = useApp();
+  const saved = useLayout();
+  const [draft, setDraft] = useState<Layout | null>(null); // set while the editor is open; the page shows it live
+  const layout = draft ?? saved;
   const since = new Date(sampleAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const shows = (id: BlockId) => id !== 'gpu' || !sample || !!sample.gpu; // no GPU on this PC = no empty cell
+  const empty = !layout.some((r) => r.type === 'row' && r.items.length);
   return (
     <section>
       {sample && stale && (
@@ -22,71 +29,128 @@ export function Stats({ go }: { go: (p: Page) => void }) {
           No live data {connected ? `from ${agentId}` : '(this page lost its connection)'} since {since}. The values below are old.
         </p>
       )}
-      <div className={stale ? 'stale' : ''}>
-        {sample ? <Tiles s={sample} /> : <p className="dim">Waiting for the first reading…</p>}
+      {draft
+        ? <LayoutEditor draft={draft} onChange={setDraft} close={() => setDraft(null)} />
+        : <div className="layout-bar"><button className="small" onClick={() => setDraft(cleanLayout(saved, true))}>Edit layout</button></div>}
+      <div className="layout">
+        {layout.map((r, ri) => r.type === 'sep'
+          ? <div className="lsep" key={ri}>{r.label && <span>{r.label}</span>}</div>
+          : r.items.some((it) => shows(it.id)) && (
+            <div className="lrow" key={ri}>
+              {r.items.filter((it) => shows(it.id)).map((it) => (
+                <div key={it.id} className={`lcell${stale && STALE_GREY.has(it.id) ? ' stale' : ''}`} style={widthStyle(it.w)}>
+                  <Block id={it.id} go={go} />
+                </div>
+              ))}
+            </div>
+          ))}
+        {empty && <p className="dim">Nothing is placed on this page. Press Edit layout to add blocks.</p>}
       </div>
-      <div className="cols">
-        <div className={stale ? 'stale' : ''}><FansCard /></div>
-        <Card title="Top processes" right={<button className="small" onClick={() => go('processes')}>Task manager →</button>}>
-          <TopProcs />
-        </Card>
-      </div>
-      <History />
     </section>
   );
+}
+
+// Blocks greyed out when the data is old (processes and history load on their own).
+const STALE_GREY = new Set<BlockId>(['cpu', 'gpu', 'mem', 'power', 'drives', 'fans']);
+
+// Auto = share the free space (min 230px, see .lcell). A fraction fills exactly when the row adds up to 1 (gap 14px).
+function widthStyle(w: Width): CSSProperties | undefined {
+  if (w === 'auto') return undefined;
+  const f = FRACTION[w];
+  return { flex: `0 0 calc(${f * 100}% - ${14 * (1 - f)}px)` };
+}
+
+function Block({ id, go }: { id: BlockId; go: (p: Page) => void }) {
+  const { sample } = useApp();
+  switch (id) {
+    case 'fans': return <FansCard />;
+    case 'procs': return (
+      <Card title="Top processes" right={<button className="small" onClick={() => go('processes')}>Task manager →</button>}>
+        <TopProcs />
+      </Card>
+    );
+    case 'history': return <History />;
+  }
+  if (!sample) return <div className="card tile"><span className="k">{BLOCKS[id]}</span><p className="dim">Waiting for the first reading…</p></div>;
+  switch (id) {
+    case 'cpu': return <CpuTile s={sample} />;
+    case 'gpu': return <GpuTile s={sample} />;
+    case 'mem': return <MemTile s={sample} />;
+    case 'power': return <PowerTile s={sample} />;
+    case 'drives': return <DrivesTile s={sample} />;
+  }
 }
 
 // ---------- tiles ----------
 const maxSeen: Record<string, number> = {}; // highest value seen this session, for bars without a known maximum
 const seen = (key: string, v: number | null | undefined, floor: number) => (maxSeen[key] = Math.max(maxSeen[key] ?? 0, v ?? 0, floor));
 
-function Tiles({ s }: { s: Sample }) {
-  const { driveLabel, driveModel, driveLabels } = useApp();
+function CpuTile({ s }: { s: Sample }) {
+  return (
+    <div className="card tile">
+      <div className="top"><span className="k">Processor</span><TempChip v={s.cpu.temp} lim={LIMITS.cpu} /></div>
+      <div className="v">{n0(s.cpu.usage)}<small>% busy</small></div>
+      <Bar pct={s.cpu.usage} cls={usageLevel(s.cpu.usage)} />
+      <Kv rows={[['Temperature', `${n0(s.cpu.temp)} °C`], ['Fastest core', `${ghz(s.cpu.mhz)} GHz`], ['Power', `${n0(s.cpu.watts)} W`]]} />
+    </div>
+  );
+}
+
+function GpuTile({ s }: { s: Sample }) {
+  const g = s.gpu;
+  if (!g) return null;
+  return (
+    <div className="card tile">
+      <div className="top"><span className="k">Graphics</span><TempChip v={g.junction} lim={LIMITS.gpuJunction} /></div>
+      <div className="v">{n0(g.usage)}<small>% busy</small></div>
+      <Bar pct={g.usage} cls={usageLevel(g.usage)} />
+      <Kv rows={[['Hotspot', `${n0(g.junction)} °C`], ['Edge', `${n0(g.edge)} °C`], ['Clock', `${ghz(g.mhz)} GHz`], ['Power', `${n0(g.watts)} W`]]} />
+    </div>
+  );
+}
+
+function MemTile({ s }: { s: Sample }) {
   const g = s.gpu, m = s.mem;
   const memPct = m.totalGb ? (m.usedGb / m.totalGb) * 100 : 0;
   const vramPct = g?.vramTotalGb ? ((g.vramUsedGb ?? 0) / g.vramTotalGb) * 100 : 0;
-  const cpuW = s.cpu.watts ?? 0, gpuW = g?.watts ?? 0;
   const memChip = memPct >= 90 ? 'hot' : memPct >= 75 ? 'warm' : 'ok';
   return (
-    <div className="grid">
-      <div className="card tile">
-        <div className="top"><span className="k">Processor</span><TempChip v={s.cpu.temp} lim={LIMITS.cpu} /></div>
-        <div className="v">{n0(s.cpu.usage)}<small>% busy</small></div>
-        <Bar pct={s.cpu.usage} cls={usageLevel(s.cpu.usage)} />
-        <Kv rows={[['Temperature', `${n0(s.cpu.temp)} °C`], ['Fastest core', `${ghz(s.cpu.mhz)} GHz`], ['Power', `${n0(s.cpu.watts)} W`]]} />
-      </div>
-      {g && (
-        <div className="card tile">
-          <div className="top"><span className="k">Graphics</span><TempChip v={g.junction} lim={LIMITS.gpuJunction} /></div>
-          <div className="v">{n0(g.usage)}<small>% busy</small></div>
-          <Bar pct={g.usage} cls={usageLevel(g.usage)} />
-          <Kv rows={[['Hotspot', `${n0(g.junction)} °C`], ['Edge', `${n0(g.edge)} °C`], ['Clock', `${ghz(g.mhz)} GHz`], ['Power', `${n0(g.watts)} W`]]} />
-        </div>
-      )}
-      <div className="card tile">
-        <div className="top"><span className="k">Memory</span><span className={`chip ${memChip}`}>{n0(memPct)}% used</span></div>
-        <div className="v">{n1(m.usedGb)}<small>/ {n0(m.totalGb)} GB</small></div>
-        <Bar pct={memPct} cls={usageLevel(memPct)} />
-        <Kv rows={[['Free', `${n1(m.totalGb - m.usedGb)} GB`], ...(g ? [['Video memory', `${n1(g.vramUsedGb)} / ${n0(g.vramTotalGb)} GB`] as [string, string]] : [])]} />
-        {g && <div className="barline" style={{ marginTop: 6 }}><span>VRAM</span><Bar pct={vramPct} cls="lilac" /><span className="num">{n0(vramPct)}%</span></div>}
-      </div>
-      <div className="card tile">
-        <div className="top"><span className="k">Power draw</span><span className="chip cool">{g ? 'CPU + GPU' : 'CPU'}</span></div>
-        <div className="v">{n0(cpuW + gpuW)}<small>W</small></div>
-        <div className="barline"><span>CPU</span><Bar pct={(cpuW / seen('cpuW', cpuW, 65)) * 100} /><span className="num">{n0(s.cpu.watts)} W</span></div>
-        {g && <div className="barline"><span>GPU</span><Bar pct={(gpuW / seen('gpuW', gpuW, 100)) * 100} cls="lilac" /><span className="num">{n0(g.watts)} W</span></div>}
-        <p className="hint">Chip power only, not the whole PC at the wall. Bars: share of the highest seen.</p>
-      </div>
-      <div className="card tile">
-        <div className="top"><span className="k">Storage temps</span></div>
-        <div className="list" style={{ marginTop: 8 }}>
-          {Object.entries(s.nvme).map(([k, t]) => (
-            <div className="drive" key={k}>
-              <span>{driveLabel(k)}<small>{driveLabels[k] ? driveModel(k) : ''}</small></span>
-              <TempChip v={t} lim={LIMITS.nvme} />
-            </div>
-          ))}
-        </div>
+    <div className="card tile">
+      <div className="top"><span className="k">Memory</span><span className={`chip ${memChip}`}>{n0(memPct)}% used</span></div>
+      <div className="v">{n1(m.usedGb)}<small>/ {n0(m.totalGb)} GB</small></div>
+      <Bar pct={memPct} cls={usageLevel(memPct)} />
+      <Kv rows={[['Free', `${n1(m.totalGb - m.usedGb)} GB`], ...(g ? [['Video memory', `${n1(g.vramUsedGb)} / ${n0(g.vramTotalGb)} GB`] as [string, string]] : [])]} />
+      {g && <div className="barline" style={{ marginTop: 6 }}><span>VRAM</span><Bar pct={vramPct} cls="lilac" /><span className="num">{n0(vramPct)}%</span></div>}
+    </div>
+  );
+}
+
+function PowerTile({ s }: { s: Sample }) {
+  const g = s.gpu;
+  const cpuW = s.cpu.watts ?? 0, gpuW = g?.watts ?? 0;
+  return (
+    <div className="card tile">
+      <div className="top"><span className="k">Power draw</span><span className="chip cool">{g ? 'CPU + GPU' : 'CPU'}</span></div>
+      <div className="v">{n0(cpuW + gpuW)}<small>W</small></div>
+      <div className="barline"><span>CPU</span><Bar pct={(cpuW / seen('cpuW', cpuW, 65)) * 100} /><span className="num">{n0(s.cpu.watts)} W</span></div>
+      {g && <div className="barline"><span>GPU</span><Bar pct={(gpuW / seen('gpuW', gpuW, 100)) * 100} cls="lilac" /><span className="num">{n0(g.watts)} W</span></div>}
+      <p className="hint">Chip power only, not the whole PC at the wall. Bars: share of the highest seen.</p>
+    </div>
+  );
+}
+
+function DrivesTile({ s }: { s: Sample }) {
+  const { driveLabel, driveModel, driveLabels } = useApp();
+  return (
+    <div className="card tile">
+      <div className="top"><span className="k">Storage temps</span></div>
+      <div className="list" style={{ marginTop: 8 }}>
+        {Object.entries(s.nvme).map(([k, t]) => (
+          <div className="drive" key={k}>
+            <span>{driveLabel(k)}<small>{driveLabels[k] ? driveModel(k) : ''}</small></span>
+            <TempChip v={t} lim={LIMITS.nvme} />
+          </div>
+        ))}
       </div>
     </div>
   );
@@ -227,7 +291,7 @@ function History() {
 
   return (
     <>
-      <div className="row" style={{ marginTop: 22 }}>
+      <div className="row" style={{ marginTop: 0 }}>
         <h3 style={{ margin: 0, flex: 1 }}>History</h3>
         <select aria-label="History range" value={range} onChange={(e) => setRange(e.target.value)}>
           {RANGES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}

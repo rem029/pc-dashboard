@@ -1,5 +1,6 @@
-// Choices kept on this device only (localStorage): theme and the stats chart layout.
+// Choices kept on this device only (localStorage): theme, the stats chart view and the Stats page layout.
 import { useSyncExternalStore } from 'react';
+import { cleanLayout, type Layout } from './statsLayout.ts';
 
 export type Theme = '' | 'dark' | 'light'; // '' = auto (follows the device)
 export type ChartView = 'list' | 'grid';
@@ -22,6 +23,23 @@ export function setView(v: ChartView) {
   changed();
 }
 export const useView = () => useSyncExternalStore(subscribe, getView);
+
+// Stats page layout. Parsed once per stored string, so useSyncExternalStore gets the same object back.
+let layoutRaw: string | null | undefined, layoutVal: Layout;
+export function getLayout(): Layout {
+  const raw = localStorage.getItem('statsLayout');
+  if (raw !== layoutRaw) {
+    layoutRaw = raw;
+    try { layoutVal = cleanLayout(raw == null ? null : JSON.parse(raw)); } catch { layoutVal = cleanLayout(null); }
+  }
+  return layoutVal;
+}
+export function setLayout(l: Layout | null) { // null = back to the default
+  if (l) localStorage.setItem('statsLayout', JSON.stringify(cleanLayout(l)));
+  else localStorage.removeItem('statsLayout');
+  changed();
+}
+export const useLayout = () => useSyncExternalStore(subscribe, getLayout);
 
 // The theme actually showing (auto resolves to the device's choice). Charts read colours from CSS.
 export const cssVar = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
