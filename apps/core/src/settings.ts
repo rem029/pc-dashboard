@@ -30,6 +30,16 @@ export const CORE_SECTIONS: Section[] = [
       { key: 'refreshSec', label: 'Refresh every', type: 'int', min: 1, max: 30, unit: 's', default: 2 },
     ],
   },
+  {
+    id: 'alerts', title: 'Alerts: quiet hours',
+    help: 'During quiet hours alerts are only logged and shown in open pages: no notifications, no emails. Rules marked "Ignore quiet hours" still come through. Times are the clock of the PC this dashboard runs on.',
+    fields: [
+      { key: 'quietOn', label: 'Quiet hours on', type: 'bool', default: false },
+      { key: 'quietFrom', label: 'From', type: 'time', default: '23:00' },
+      { key: 'quietTo', label: 'To', help: 'Earlier than From = until the next morning.', type: 'time', default: '07:00' },
+      { key: 'quietDays', label: 'Days', help: 'A night counts for the day it starts on.', type: 'days', default: 'Mon,Tue,Wed,Thu,Fri,Sat,Sun' },
+    ],
+  },
 ];
 
 const get = db.prepare('SELECT value FROM settings WHERE key = ?');
@@ -48,7 +58,7 @@ const coreSection = (id: string) => {
 };
 
 // Current values of a core section (defaults for anything not saved).
-export function core(id: 'auth' | 'history' | 'terminal' | 'processes'): Values {
+export function core(id: 'auth' | 'history' | 'terminal' | 'processes' | 'alerts'): Values {
   return withDefaults(coreSection(id), getJSON(`core:${id}`));
 }
 export function saveCore(id: string, update: unknown): Values {

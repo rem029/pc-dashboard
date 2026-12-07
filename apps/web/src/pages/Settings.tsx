@@ -6,7 +6,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { AuditRow, Pc, PcAdded, SettingsReply } from '../../../shared/api.ts';
 import type { ActionInfo } from '../../../shared/commands.ts';
-import type { Field, Section, Values } from '../../../shared/settings.ts';
+import { WEEK_DAYS, type Field, type Section, type Values } from '../../../shared/settings.ts';
 import { api, cmd, errorText, goLogin } from '../api.ts';
 import { useApp } from '../state.tsx';
 import { dateTime } from '../format.ts';
@@ -75,8 +75,21 @@ function FieldInput({ f, value, set }: { f: Field; value: Values[string]; set: (
   let el;
   if (f.type === 'int') el = <input type="number" min={f.min} max={f.max} step={1} value={String(value)} onChange={(e) => set(Number(e.target.value))} />;
   else if (f.type === 'enum') el = <select value={String(value)} onChange={(e) => set(e.target.value)}>{f.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>;
+  else if (f.type === 'time') el = <input type="time" value={String(value)} onChange={(e) => set(e.target.value)} />;
+  else if (f.type === 'days') el = <DaysInput value={String(value)} set={set} />;
   else el = <input type="text" maxLength={f.maxLength} value={String(value)} onChange={(e) => set(e.target.value)} />;
   return <><label className="field">{f.label}{f.type === 'int' && f.unit ? ` (${f.unit})` : ''} {el}</label>{help}</>;
+}
+
+// Seven toggle buttons; value "Mon,Wed" (always in week order).
+function DaysInput({ value, set }: { value: string; set: (v: string) => void }) {
+  const on = new Set(value ? value.split(',') : []);
+  const flip = (d: string) => { on.has(d) ? on.delete(d) : on.add(d); set(WEEK_DAYS.filter((x) => on.has(x)).join(',')); };
+  return (
+    <span className="seg days">
+      {WEEK_DAYS.map((d) => <button key={d} type="button" className={on.has(d) ? 'on' : ''} aria-pressed={on.has(d)} onClick={() => flip(d)}>{d}</button>)}
+    </span>
+  );
 }
 
 // ---------- this device ----------

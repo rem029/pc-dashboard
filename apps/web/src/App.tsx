@@ -11,17 +11,19 @@ import { Terminal } from './pages/Terminal.tsx';
 import { Actions } from './pages/Actions.tsx';
 import { Remote } from './pages/Remote.tsx';
 import { Settings } from './pages/Settings.tsx';
+import { Alerts } from './pages/Alerts.tsx';
+import { Toasts } from './Toasts.tsx';
 
-export const PAGES = ['stats', 'processes', 'fans', 'terminal', 'remote', 'actions', 'settings'] as const;
+export const PAGES = ['stats', 'processes', 'fans', 'terminal', 'remote', 'actions', 'alerts', 'settings'] as const;
 export type Page = (typeof PAGES)[number];
-const TITLES: Record<Page, string> = { stats: 'Stats', processes: 'Processes', fans: 'Fans', terminal: 'Terminal', remote: 'Remote', actions: 'Actions', settings: 'Settings' };
+const TITLES: Record<Page, string> = { stats: 'Stats', processes: 'Processes', fans: 'Fans', terminal: 'Terminal', remote: 'Remote', actions: 'Actions', alerts: 'Alerts', settings: 'Settings' };
 const pageFromUrl = (): Page => (PAGES as readonly string[]).includes(location.pathname.slice(1)) ? (location.pathname.slice(1) as Page) : 'stats';
 
 const THEME_NEXT: Record<Theme, Theme> = { '': 'dark', dark: 'light', light: '' };
 const THEME_TEXT: Record<Theme, string> = { '': 'Auto', dark: 'Dark', light: 'Light' };
 
 export function App() {
-  const { status: wsStatus, agents, agentId, setAgentId, agent, sample, stale, connected } = useApp();
+  const { status: wsStatus, agents, agentId, setAgentId, agent, sample, stale, connected, firing } = useApp();
   // connected but no fresh samples from this PC: say so instead of "live"
   const status = connected && agentId && sample && stale ? { cls: 'warm', text: 'no data' } : wsStatus;
   const theme = useTheme();
@@ -60,7 +62,9 @@ export function App() {
       </header>
       <nav aria-label="Pages">
         {PAGES.map((p) => (
-          <button key={p} className={[p === page ? 'on' : '', moduleOff(p) ? 'off' : ''].join(' ')} aria-current={p === page ? 'page' : undefined} onClick={() => go(p)}>{TITLES[p]}</button>
+          <button key={p} className={[p === page ? 'on' : '', moduleOff(p) ? 'off' : ''].join(' ')} aria-current={p === page ? 'page' : undefined} onClick={() => go(p)}>
+            {TITLES[p]}{p === 'alerts' && firing.length > 0 && <span className="count" aria-label={`${firing.length} firing`}>{firing.length}</span>}
+          </button>
         ))}
       </nav>
       <main>
@@ -76,8 +80,10 @@ export function App() {
         <Terminal visible={page === 'terminal'} />
         {page === 'remote' && <Remote />}
         {page === 'actions' && <Actions />}
+        {page === 'alerts' && <Alerts openSettings={() => go('settings')} />}
         {page === 'settings' && <Settings />}
       </main>
+      <Toasts open={() => go('alerts')} />
     </>
   );
 }

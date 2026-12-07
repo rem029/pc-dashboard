@@ -1,5 +1,5 @@
 // App-wide state, one React context:
-//   - the live WebSocket to core (agents list, 1 s samples, terminal messages)
+//   - the live WebSocket to core (agents list, 1 s samples, terminal messages, alerts)
 //   - the selected PC (agent) and its last 60 samples
 //   - shared display settings stored in core (ui.fans, ui.drives, ui.actions) + core service settings
 // Pages read it with useApp().
@@ -7,10 +7,12 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import type { Sample } from '../../shared/protocol.ts';
 import type { AgentSummary, SettingsReply } from '../../shared/api.ts';
 import type { Values } from '../../shared/settings.ts';
+import type { AlertEvent, Firing } from '../../shared/alerts.ts';
 import { api, isLeaving } from './api.ts';
 
 export type FanPrefs = { shown: string[] | null; labels: Record<string, string> }; // shown null = every fan that spins + GPU
 export type TermMsg = { type: string; [k: string]: unknown };
+export type LiveAlert = AlertEvent & { toast: boolean };
 type Status = { cls: 'ok' | 'hot' | 'warm' | 'off'; text: string };
 
 type App = {
@@ -27,6 +29,8 @@ type App = {
   send: (msg: object) => boolean;
   onTerminal: (fn: (m: TermMsg) => void) => () => void;
   onRemote: (fn: (m: TermMsg) => void) => () => void; // remote.* messages (signaling)
+  firing: Firing[];        // alerts firing now, every PC
+  onAlert: (fn: (e: LiveAlert) => void) => () => void;
   coreCfg: Record<string, Values>;
   reloadCoreCfg: () => void;
   fanPrefs: FanPrefs;
@@ -64,11 +68,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [fanPrefs, setFanPrefsState] = useState<FanPrefs>({ shown: null, labels: {} });
   const [driveLabels, setDriveLabels] = useState<Record<string, string>>({});
   const [hiddenActions, setHiddenActionsState] = useState<string[]>([]);
+  const [firing, setFiring] = useState<Firing[]>([]);
 
   const ws = useRef<WebSocket | null>(null);
   const agentRef = useRef('');           // the WebSocket handler reads the current agent from here
   const termSubs = useRef(new Set<(m: TermMsg) => void>());
   const remoteSubs = useRef(new Set<(m: TermMsg) => void>());
+  const alertSubs = useRef(new Set<(e: LiveAlert) => void>());
 
   const setAgentId = useCallback((id: string) => {
     agentRef.current = id;
@@ -103,6 +109,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
           setSample(s);
           setSampleAt(Date.now());
           setLive((l) => [...l.slice(-(LIVE_LEN - 1)), s]);
+        } else if (m.type === 'alerts.firing') {
+          setFiring(m.firing);
+        } else if (m.type === 'alert') {
+          for (const fn of alertSubs.current) fn(m.event);
         } else if (typeof m.type === 'string' && m.type.startsWith('terminal.')) {
           for (const fn of termSubs.current) fn(m);
         } else if (typeof m.type === 'string' && m.type.startsWith('remote.')) {
@@ -130,6 +140,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const onRemote = useCallback((fn: (m: TermMsg) => void) => {
     remoteSubs.current.add(fn);
     return () => { remoteSubs.current.delete(fn); };
+  }, []);
+
+  const onAlert = useCallback((fn: (e: LiveAlert) => void) => {
+    alertSubs.current.add(fn);
+    return () => { alertSubs.current.delete(fn); };
   }, []);
 
   // ---------- settings stored in core ----------
@@ -162,7 +177,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const driveLabel = (id: string) => driveLabels[id] || driveModel(id);
 
   const value: App = {
-    status, agents, agentId, setAgentId, agent, sample, sampleAt, stale, live, connected, send, onTerminal, onRemote,
+    status, agents, agentId, setAgentId, agent, sample, sampleAt, stale, live, connected, send, onTerminal, onRemote, firing, onAlert,
     coreCfg, reloadCoreCfg, fanPrefs, setFanPrefs, driveLabels, hiddenActions, setHiddenActions,
     fanHeader, fanLabel, driveModel, driveLabel,
   };

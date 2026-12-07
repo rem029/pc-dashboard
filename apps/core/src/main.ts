@@ -1,7 +1,7 @@
 // Core: web UI + REST + WebSocket. Agents dial in on /agent (token); browsers log in and use /ws.
 //   env.ts bootstrap · db.ts SQLite + migrations · settings.ts sections · auth.ts login/sessions · audit.ts
 //   agents.ts agent hub · browsers.ts live WS + terminal relay · history.ts samples + rollups
-//   registry.ts registered PCs + tokens · routes.ts REST · static.ts pages/files
+//   registry.ts registered PCs + tokens · alerts.ts + alertEngine.ts alert rules · routes.ts REST · static.ts pages/files
 // Run: AGENT_TOKEN=... node apps/core/src/main.ts  (the login password is created in the UI on first visit)
 import { createServer } from 'node:http';
 import { WebSocketServer } from 'ws';
@@ -13,6 +13,7 @@ import { onAgentSocket } from './agents.ts';
 import { agentForToken } from './registry.ts';
 import { onBrowserSocket } from './browsers.ts';
 import { rollup, prune } from './history.ts';
+import { startAlerts } from './alerts.ts';
 import { api } from './routes.ts';
 import { serveStatic } from './static.ts';
 
@@ -52,6 +53,7 @@ const safely = (name: string, fn: () => void) => () => { try { fn(); } catch (e)
 setInterval(safely('rollup', rollup), 60e3);
 setInterval(safely('prune', () => { prune(); pruneSessions(); }), 10 * 60e3);
 safely('rollup', rollup)();
+startAlerts();
 
 server.listen(PORT, HOST, () => log.info(`core on http://${HOST}:${PORT}`));
 

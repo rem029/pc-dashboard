@@ -21,6 +21,13 @@ let broadcast: (msg: object) => void = () => {};
 let terminalOut: (type: string, payload: any) => void = () => {};
 let remoteOut: (type: string, payload: any) => void = () => {};
 export function wireBrowsers(b: typeof broadcast, t: typeof terminalOut, r: typeof remoteOut) { broadcast = b; terminalOut = t; remoteOut = r; }
+export const toBrowsers = (msg: object) => broadcast(msg);
+
+// Called with every sample after it is stored (alerts.ts).
+const sampleHooks: ((agentId: string, s: Sample) => void)[] = [];
+export const onSample = (fn: (agentId: string, s: Sample) => void) => { sampleHooks.push(fn); };
+
+export const agentLabels = (agentId: string) => agents.get(agentId)?.hello.labels;
 
 // What browsers see about each agent.
 export const agentList = (): AgentSummary[] => [...agents.entries()].map(([id, a]) => ({
@@ -94,6 +101,9 @@ export function onAgentSocket(ws: WebSocket, registeredId: string | null) {
       agents.get(agentId)!.last = msg.payload;
       storeSample(agentId, msg.payload);
       broadcast({ type: 'sample', agentId, sample: msg.payload });
+      for (const fn of sampleHooks) {
+        try { fn(agentId, msg.payload); } catch (e) { log.error(`sample hook failed for ${agentId}`, e); }
+      }
     } else if (msg.type === 'terminal.data' || msg.type === 'terminal.exit') {
       terminalOut(msg.type, msg.payload);
     } else if (msg.type === 'remote.signal' || msg.type === 'remote.exit') {

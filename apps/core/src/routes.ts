@@ -10,6 +10,8 @@ import { CORE_SECTIONS, core, saveCore, getJSON, setJSON, agentValues } from './
 import { agentList, agentSections, command, saveAgentSettings, disconnectAgent } from './agents.ts';
 import { listRegistered, registerAgent, removeAgent } from './registry.ts';
 import { history } from './history.ts';
+import { getRules, saveRules, firingList, readLog, sendTest } from './alerts.ts';
+import { STARTER_RULES, type AlertsReply } from '../../shared/alerts.ts';
 
 type Ctx = { req: IncomingMessage; res: ServerResponse; url: URL; params: string[] };
 type Route = { method: string; path: RegExp; public?: boolean; run: (c: Ctx) => Promise<unknown> | unknown };
@@ -95,6 +97,26 @@ const ROUTES: Route[] = [
       return ok;
     },
   },
+
+  // ---------- alerts ----------
+  { method: 'GET', path: /^\/api\/alerts$/, run: (): AlertsReply => ({ rules: getRules(), firing: firingList(), log: readLog(50) }) },
+  {
+    // The whole rules list at once (the page edits a copy and saves it).
+    method: 'PUT', path: /^\/api\/alerts\/rules$/, run: async ({ req }) => {
+      let r;
+      try { r = saveRules(await readBody(req)); } catch (e: any) { throw new HttpError(400, e.message); }
+      audit('web', 'alerts.rules', `${r.length} rules: ${r.map((x) => `${x.name}${x.enabled ? '' : ' (off)'}`).join(', ')}`.slice(0, 500));
+      return r;
+    },
+  },
+  {
+    method: 'POST', path: /^\/api\/alerts\/rules\/reset$/, run: () => {
+      const r = saveRules(STARTER_RULES);
+      audit('web', 'alerts.rules_reset');
+      return r;
+    },
+  },
+  { method: 'POST', path: /^\/api\/alerts\/test$/, run: async ({ req }) => { sendTest(String((await readBody(req)).agentId ?? '')); return ok; } },
 
   // ---------- audit log ----------
   { method: 'GET', path: /^\/api\/audit$/, run: ({ url }): AuditRow[] => readAudit(Number(url.searchParams.get('limit') ?? 200) || 200, url.searchParams.get('q') ?? '') },
