@@ -124,3 +124,48 @@ export function moveItemToRow(l: Layout, ri: number, ii: number, dir: -1 | 1): L
   itemsOf(n, to).push(it);
   return n;
 }
+
+// ---- drag and drop (editor) ----
+// Where a dragged block lands: in a row at an index, or in a new row inserted at a row index.
+export type Spot = { ri: number; index: number } | { newRowAt: number };
+
+// Puts a block at a spot, from wherever it is now (or from hidden; it keeps its width).
+// Rows keep their indexes: a row the block leaves stays, empty (dropped on save).
+export function placeBlock(l: Layout, id: BlockId, to: Spot): Layout {
+  const n = copy(l);
+  let w: Width = 'auto';
+  let fromRi = -1, fromIi = -1;
+  for (let ri = 0; ri < n.length; ri++) {
+    const r = n[ri];
+    if (r.type !== 'row') continue;
+    const ii = r.items.findIndex((i) => i.id === id);
+    if (ii >= 0) { fromRi = ri; fromIi = ii; }
+  }
+  if (fromRi >= 0) w = itemsOf(n, fromRi).splice(fromIi, 1)[0].w;
+  const item: Item = { id, w };
+  if ('newRowAt' in to) { n.splice(to.newRowAt, 0, { type: 'row', items: [item] }); return n; }
+  const index = fromRi === to.ri && fromIi < to.index ? to.index - 1 : to.index;
+  itemsOf(n, to.ri).splice(index, 0, item);
+  return n;
+}
+
+export function hideBlock(l: Layout, id: BlockId): Layout {
+  return l.map((r) => (r.type === 'row' ? { type: 'row', items: r.items.filter((i) => i.id !== id) } : { ...r }));
+}
+
+// Moves a row so it lands in the gap `at` (0 = top, l.length = bottom), counted before the move.
+export function moveRowTo(l: Layout, from: number, at: number): Layout {
+  if (at === from || at === from + 1) return l;
+  const n = copy(l);
+  const [r] = n.splice(from, 1);
+  n.splice(at > from ? at - 1 : at, 0, r);
+  return n;
+}
+
+// Flex value for a block of width w in a row with this gap (px). Auto = undefined (the CSS default shares the space).
+// A fraction fills exactly when the row adds up to 1.
+export function flexFor(w: Width, gap: number): { flex: string } | undefined {
+  if (w === 'auto') return undefined;
+  const f = FRACTION[w];
+  return { flex: `0 0 calc(${f * 100}% - ${gap * (1 - f)}px)` };
+}

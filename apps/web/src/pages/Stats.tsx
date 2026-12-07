@@ -1,5 +1,5 @@
 // Stats page: blocks (CPU, GPU, memory, power, drives, fans, top processes, history) placed by the device's layout (statsLayout.ts).
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Sample } from '../../../shared/protocol.ts';
 import type { HistoryReply } from '../../../shared/api.ts';
 import { api, cmd, errorText } from '../api.ts';
@@ -9,7 +9,7 @@ import { Bar, Card, Err, Kv, Seg, TempChip } from '../ui.tsx';
 import { ask } from '../dialog.tsx';
 import { LineChart } from '../LineChart.tsx';
 import { setView, useLayout, useView } from '../prefs.ts';
-import { BLOCKS, FRACTION, cleanLayout, type BlockId, type Layout, type Width } from '../statsLayout.ts';
+import { BLOCKS, cleanLayout, flexFor, type BlockId, type Layout } from '../statsLayout.ts';
 import { LayoutEditor } from './StatsLayoutEditor.tsx';
 import { coresHint, groupProcs, withAppNames } from './procs.ts';
 import type { Page } from '../App.tsx';
@@ -38,7 +38,7 @@ export function Stats({ go }: { go: (p: Page) => void }) {
           : r.items.some((it) => shows(it.id)) && (
             <div className="lrow" key={ri}>
               {r.items.filter((it) => shows(it.id)).map((it) => (
-                <div key={it.id} className={`lcell${stale && STALE_GREY.has(it.id) ? ' stale' : ''}`} style={widthStyle(it.w)}>
+                <div key={it.id} className={`lcell${stale && STALE_GREY.has(it.id) ? ' stale' : ''}`} style={flexFor(it.w, 14)}>
                   <Block id={it.id} go={go} />
                 </div>
               ))}
@@ -52,13 +52,6 @@ export function Stats({ go }: { go: (p: Page) => void }) {
 
 // Blocks greyed out when the data is old (processes and history load on their own).
 const STALE_GREY = new Set<BlockId>(['cpu', 'gpu', 'mem', 'power', 'drives', 'fans']);
-
-// Auto = share the free space (min 230px, see .lcell). A fraction fills exactly when the row adds up to 1 (gap 14px).
-function widthStyle(w: Width): CSSProperties | undefined {
-  if (w === 'auto') return undefined;
-  const f = FRACTION[w];
-  return { flex: `0 0 calc(${f * 100}% - ${14 * (1 - f)}px)` };
-}
 
 function Block({ id, go }: { id: BlockId; go: (p: Page) => void }) {
   const { sample } = useApp();
