@@ -1,4 +1,4 @@
-// Stats page: tiles (CPU, GPU, memory, power, drives), fans, top processes, history charts.
+// Stats page: blocks (CPU, GPU, memory, power, drives, fans, top processes, history) placed by the device's layout (statsLayout.ts).
 import { useEffect, useMemo, useState } from 'react';
 import type { Sample } from '../../../shared/protocol.ts';
 import type { HistoryReply } from '../../../shared/api.ts';
@@ -8,13 +8,49 @@ import { LIMITS, ghz, n0, n1, usageLevel } from '../format.ts';
 import { Bar, Card, Err, Kv, Seg, TempChip } from '../ui.tsx';
 import { ask } from '../dialog.tsx';
 import { LineChart } from '../LineChart.tsx';
-import { setView, useView } from '../prefs.ts';
+import { setView, useLayout, useView } from '../prefs.ts';
+import { BLOCKS, cleanLayout, flexFor, type BlockId, type Layout } from '../statsLayout.ts';
+import { CellBar, EditBar, HiddenTray, RowTools, SepEdit, useLayoutDrag } from './StatsLayoutEdit.tsx';
 import { coresHint, groupProcs, withAppNames } from './procs.ts';
 import type { Page } from '../App.tsx';
 
 export function Stats({ go }: { go: (p: Page) => void }) {
   const { sample, sampleAt, stale, connected, agentId } = useApp();
+  const saved = useLayout();
+  const [draft, setDraft] = useState<Layout | null>(null); // set while editing: the page itself is the editor
+  const editing = draft != null;
+  const layout = draft ?? saved;
+  const dnd = useLayoutDrag(layout, setDraft);
   const since = new Date(sampleAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  // No GPU on this PC = no empty cell (while editing it shows, so it can be moved or hidden).
+  const shows = (id: BlockId) => editing || id !== 'gpu' || !sample || !!sample.gpu;
+  const empty = !layout.some((r) => r.type === 'row' && r.items.length);
+  const blockRows = layout.map((r, i) => (r.type === 'row' ? i : -1)).filter((i) => i >= 0);
+
+  const row = (r: Layout[number], ri: number) => {
+    if (r.type === 'sep') return editing
+      ? <SepEdit dnd={dnd} ri={ri} label={r.label} key={`r${ri}`} />
+      : <div className="lsep" key={`r${ri}`}>{r.label && <span>{r.label}</span>}</div>;
+    const items = r.items.filter((it) => shows(it.id));
+    if (!editing && !items.length) return null;
+    const spot = dnd.spotIn(ri);
+    return (
+      <div className={`lrow-wrap${dnd.liftedRow === ri ? ' lifted' : ''}${spot >= 0 ? ' drop-in' : ''}`} key={`r${ri}`} data-row data-drop="row" data-ri={ri}>
+        {editing && <RowTools dnd={dnd} ri={ri} n={blockRows.indexOf(ri) + 1} />}
+        <div className="lrow">
+          {items.map((it, ii) => (
+            <div key={it.id} data-chip style={flexFor(it.w, 14)}
+              className={`lcell${stale && STALE_GREY.has(it.id) ? ' stale' : ''}${dnd.liftedBlock === it.id ? ' lifted' : ''}${spot === ii ? ' drop-before' : ''}${spot === items.length && ii === items.length - 1 ? ' drop-after' : ''}`}>
+              {editing && <CellBar dnd={dnd} ri={ri} ii={ii} id={it.id} w={it.w} />}
+              <div className="lcell-body"><Block id={it.id} go={go} /></div>
+            </div>
+          ))}
+          {editing && !items.length && <div className="lrow-empty">Empty row: drop a block here (removed when saved).</div>}
+        </div>
+      </div>
+    );
+  };
+
   return (
     <section>
       {sample && stale && (
@@ -22,71 +58,114 @@ export function Stats({ go }: { go: (p: Page) => void }) {
           No live data {connected ? `from ${agentId}` : '(this page lost its connection)'} since {since}. The values below are old.
         </p>
       )}
-      <div className={stale ? 'stale' : ''}>
-        {sample ? <Tiles s={sample} /> : <p className="dim">Waiting for the first reading…</p>}
+      {editing
+        ? <EditBar draft={draft} onChange={setDraft} close={() => setDraft(null)} />
+        : <div className="layout-bar"><button className="small" onClick={() => setDraft(cleanLayout(saved, true))}>Edit layout</button></div>}
+      {editing && <HiddenTray dnd={dnd} render={(id) => <Block id={id} go={go} />} />}
+      <div className={`layout${editing ? ' editing' : ''}${dnd.dragging === 'block' ? ' dragging-block' : ''}`} ref={dnd.listRef}>
+        {layout.flatMap((r, ri) => (editing ? [dnd.gap(ri), row(r, ri)] : [row(r, ri)]))}
+        {editing && dnd.gap(layout.length)}
+        {empty && !editing && <p className="dim">Nothing is placed on this page. Press Edit layout to add blocks.</p>}
       </div>
-      <div className="cols">
-        <div className={stale ? 'stale' : ''}><FansCard /></div>
-        <Card title="Top processes" right={<button className="small" onClick={() => go('processes')}>Task manager →</button>}>
-          <TopProcs />
-        </Card>
-      </div>
-      <History />
+      {dnd.ghost}
     </section>
   );
+}
+
+// Blocks greyed out when the data is old (processes and history load on their own).
+const STALE_GREY = new Set<BlockId>(['cpu', 'gpu', 'mem', 'power', 'drives', 'fans']);
+
+function Block({ id, go }: { id: BlockId; go: (p: Page) => void }) {
+  const { sample } = useApp();
+  switch (id) {
+    case 'fans': return <FansCard />;
+    case 'procs': return (
+      <Card title="Top processes" right={<button className="small" onClick={() => go('processes')}>Task manager →</button>}>
+        <TopProcs />
+      </Card>
+    );
+    case 'history': return <History />;
+  }
+  if (!sample) return <div className="card tile"><span className="k">{BLOCKS[id]}</span><p className="dim">Waiting for the first reading…</p></div>;
+  switch (id) {
+    case 'cpu': return <CpuTile s={sample} />;
+    case 'gpu': return <GpuTile s={sample} />;
+    case 'mem': return <MemTile s={sample} />;
+    case 'power': return <PowerTile s={sample} />;
+    case 'drives': return <DrivesTile s={sample} />;
+  }
 }
 
 // ---------- tiles ----------
 const maxSeen: Record<string, number> = {}; // highest value seen this session, for bars without a known maximum
 const seen = (key: string, v: number | null | undefined, floor: number) => (maxSeen[key] = Math.max(maxSeen[key] ?? 0, v ?? 0, floor));
 
-function Tiles({ s }: { s: Sample }) {
-  const { driveLabel, driveModel, driveLabels } = useApp();
+function CpuTile({ s }: { s: Sample }) {
+  return (
+    <div className="card tile">
+      <div className="top"><span className="k">Processor</span><TempChip v={s.cpu.temp} lim={LIMITS.cpu} /></div>
+      <div className="v">{n0(s.cpu.usage)}<small>% busy</small></div>
+      <Bar pct={s.cpu.usage} cls={usageLevel(s.cpu.usage)} />
+      <Kv rows={[['Temperature', `${n0(s.cpu.temp)} °C`], ['Fastest core', `${ghz(s.cpu.mhz)} GHz`], ['Power', `${n0(s.cpu.watts)} W`]]} />
+    </div>
+  );
+}
+
+function GpuTile({ s }: { s: Sample }) {
+  const g = s.gpu;
+  if (!g) return <div className="card tile"><span className="k">Graphics</span><p className="dim">No graphics card found on this PC.</p></div>;
+  return (
+    <div className="card tile">
+      <div className="top"><span className="k">Graphics</span><TempChip v={g.junction} lim={LIMITS.gpuJunction} /></div>
+      <div className="v">{n0(g.usage)}<small>% busy</small></div>
+      <Bar pct={g.usage} cls={usageLevel(g.usage)} />
+      <Kv rows={[['Hotspot', `${n0(g.junction)} °C`], ['Edge', `${n0(g.edge)} °C`], ['Clock', `${ghz(g.mhz)} GHz`], ['Power', `${n0(g.watts)} W`]]} />
+    </div>
+  );
+}
+
+function MemTile({ s }: { s: Sample }) {
   const g = s.gpu, m = s.mem;
   const memPct = m.totalGb ? (m.usedGb / m.totalGb) * 100 : 0;
   const vramPct = g?.vramTotalGb ? ((g.vramUsedGb ?? 0) / g.vramTotalGb) * 100 : 0;
-  const cpuW = s.cpu.watts ?? 0, gpuW = g?.watts ?? 0;
   const memChip = memPct >= 90 ? 'hot' : memPct >= 75 ? 'warm' : 'ok';
   return (
-    <div className="grid">
-      <div className="card tile">
-        <div className="top"><span className="k">Processor</span><TempChip v={s.cpu.temp} lim={LIMITS.cpu} /></div>
-        <div className="v">{n0(s.cpu.usage)}<small>% busy</small></div>
-        <Bar pct={s.cpu.usage} cls={usageLevel(s.cpu.usage)} />
-        <Kv rows={[['Temperature', `${n0(s.cpu.temp)} °C`], ['Fastest core', `${ghz(s.cpu.mhz)} GHz`], ['Power', `${n0(s.cpu.watts)} W`]]} />
-      </div>
-      {g && (
-        <div className="card tile">
-          <div className="top"><span className="k">Graphics</span><TempChip v={g.junction} lim={LIMITS.gpuJunction} /></div>
-          <div className="v">{n0(g.usage)}<small>% busy</small></div>
-          <Bar pct={g.usage} cls={usageLevel(g.usage)} />
-          <Kv rows={[['Hotspot', `${n0(g.junction)} °C`], ['Edge', `${n0(g.edge)} °C`], ['Clock', `${ghz(g.mhz)} GHz`], ['Power', `${n0(g.watts)} W`]]} />
-        </div>
-      )}
-      <div className="card tile">
-        <div className="top"><span className="k">Memory</span><span className={`chip ${memChip}`}>{n0(memPct)}% used</span></div>
-        <div className="v">{n1(m.usedGb)}<small>/ {n0(m.totalGb)} GB</small></div>
-        <Bar pct={memPct} cls={usageLevel(memPct)} />
-        <Kv rows={[['Free', `${n1(m.totalGb - m.usedGb)} GB`], ...(g ? [['Video memory', `${n1(g.vramUsedGb)} / ${n0(g.vramTotalGb)} GB`] as [string, string]] : [])]} />
-        {g && <div className="barline" style={{ marginTop: 6 }}><span>VRAM</span><Bar pct={vramPct} cls="lilac" /><span className="num">{n0(vramPct)}%</span></div>}
-      </div>
-      <div className="card tile">
-        <div className="top"><span className="k">Power draw</span><span className="chip cool">{g ? 'CPU + GPU' : 'CPU'}</span></div>
-        <div className="v">{n0(cpuW + gpuW)}<small>W</small></div>
-        <div className="barline"><span>CPU</span><Bar pct={(cpuW / seen('cpuW', cpuW, 65)) * 100} /><span className="num">{n0(s.cpu.watts)} W</span></div>
-        {g && <div className="barline"><span>GPU</span><Bar pct={(gpuW / seen('gpuW', gpuW, 100)) * 100} cls="lilac" /><span className="num">{n0(g.watts)} W</span></div>}
-        <p className="hint">Chip power only, not the whole PC at the wall. Bars: share of the highest seen.</p>
-      </div>
-      <div className="card tile">
-        <div className="top"><span className="k">Storage temps</span></div>
-        <div className="list" style={{ marginTop: 8 }}>
-          {Object.entries(s.nvme).map(([k, t]) => (
-            <div className="drive" key={k}>
-              <span>{driveLabel(k)}<small>{driveLabels[k] ? driveModel(k) : ''}</small></span>
-              <TempChip v={t} lim={LIMITS.nvme} />
-            </div>
-          ))}
-        </div>
+    <div className="card tile">
+      <div className="top"><span className="k">Memory</span><span className={`chip ${memChip}`}>{n0(memPct)}% used</span></div>
+      <div className="v">{n1(m.usedGb)}<small>/ {n0(m.totalGb)} GB</small></div>
+      <Bar pct={memPct} cls={usageLevel(memPct)} />
+      <Kv rows={[['Free', `${n1(m.totalGb - m.usedGb)} GB`], ...(g ? [['Video memory', `${n1(g.vramUsedGb)} / ${n0(g.vramTotalGb)} GB`] as [string, string]] : [])]} />
+      {g && <div className="barline" style={{ marginTop: 6 }}><span>VRAM</span><Bar pct={vramPct} cls="lilac" /><span className="num">{n0(vramPct)}%</span></div>}
+    </div>
+  );
+}
+
+function PowerTile({ s }: { s: Sample }) {
+  const g = s.gpu;
+  const cpuW = s.cpu.watts ?? 0, gpuW = g?.watts ?? 0;
+  return (
+    <div className="card tile">
+      <div className="top"><span className="k">Power draw</span><span className="chip cool">{g ? 'CPU + GPU' : 'CPU'}</span></div>
+      <div className="v">{n0(cpuW + gpuW)}<small>W</small></div>
+      <div className="barline"><span>CPU</span><Bar pct={(cpuW / seen('cpuW', cpuW, 65)) * 100} /><span className="num">{n0(s.cpu.watts)} W</span></div>
+      {g && <div className="barline"><span>GPU</span><Bar pct={(gpuW / seen('gpuW', gpuW, 100)) * 100} cls="lilac" /><span className="num">{n0(g.watts)} W</span></div>}
+      <p className="hint">Chip power only, not the whole PC at the wall. Bars: share of the highest seen.</p>
+    </div>
+  );
+}
+
+function DrivesTile({ s }: { s: Sample }) {
+  const { driveLabel, driveModel, driveLabels } = useApp();
+  return (
+    <div className="card tile">
+      <div className="top"><span className="k">Storage temps</span></div>
+      <div className="list" style={{ marginTop: 8 }}>
+        {Object.entries(s.nvme).map(([k, t]) => (
+          <div className="drive" key={k}>
+            <span>{driveLabel(k)}<small>{driveLabels[k] ? driveModel(k) : ''}</small></span>
+            <TempChip v={t} lim={LIMITS.nvme} />
+          </div>
+        ))}
       </div>
     </div>
   );
@@ -227,7 +306,7 @@ function History() {
 
   return (
     <>
-      <div className="row" style={{ marginTop: 22 }}>
+      <div className="row" style={{ marginTop: 0 }}>
         <h3 style={{ margin: 0, flex: 1 }}>History</h3>
         <select aria-label="History range" value={range} onChange={(e) => setRange(e.target.value)}>
           {RANGES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}

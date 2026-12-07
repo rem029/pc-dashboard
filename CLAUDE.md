@@ -23,7 +23,7 @@ Full plan + decisions: `~/.plans/pc-web-dashboard.md` (read it first). PC contex
 - `apps/core/src/static.ts` serves the web build `apps/web/dist` (one origin: cookies + WebSocket, no dev proxy). `/assets/*` cached forever (hashed names), pages no-cache.
 - `apps/web/` (React 19 + TS, Vite, uPlot, xterm.js; `npm run build` → `dist/`, not committed): `index.html` + `login.html` (two entries).
   - `src/state.tsx` = one context (`useApp()`): live WebSocket (agents, samples, terminal messages), selected PC, `ui.*` display settings, core settings, fan/drive name helpers. `src/api.ts` = `api<T>()` + typed `cmd(agentId, 'fans.state')`. `src/prefs.ts` = device-only choices (theme, chart layout). `src/ui.tsx` = small pieces (Bar, TempChip, Seg, FixBox, Card). `src/LineChart.tsx` = uPlot wrapper.
-  - `src/pages/`: `Stats`, `Processes` (+ `procs.ts` helpers), `Fans` (+ `CurveEditor`), `Terminal` (stays mounted when hidden, so shells survive tab switches), `Actions`, `Settings` (renders service sections from schemas). Own tiny router in `App.tsx` (pushState, one URL per page). No router/state libraries.
+  - `src/pages/`: `Stats` (blocks placed by a per-device layout: model `src/statsLayout.ts`, stored in `prefs.ts` key `statsLayout`, live editing on the page itself `StatsLayoutEdit.tsx`), `Processes` (+ `procs.ts` helpers), `Fans` (+ `CurveEditor`), `Terminal` (stays mounted when hidden, so shells survive tab switches), `Actions`, `Settings` (renders service sections from schemas). Own tiny router in `App.tsx` (pushState, one URL per page). No router/state libraries.
 - `test/`: `node --test` unit tests. `poc/`: phase 1 proofs of concept (throwaway).
 
 ## Fan safety (same on every PC)
