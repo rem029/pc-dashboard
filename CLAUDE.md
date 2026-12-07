@@ -4,6 +4,7 @@ Self-built PC dashboard (stats, fans, processes, terminal, actions; remote contr
 Full plan + decisions: `~/.plans/pc-web-dashboard.md` (read it first). PC context: `~/CLAUDE.md`.
 
 ## Rules from the user
+- **Releases: beta first, ask before latest.** Every new feature ships as a beta pre-release (`vX.Y.Z-beta.N`). A full release (plain `vX.Y.Z`, what the normal install line gets) only after the user tried the beta and said yes. Changes reach `main` only through PRs the user merges.
 - **KISS.** Straightforward, easy to debug. No DRY-driven abstraction; some duplication is fine if each file stays readable.
 - Explicit over clever, small files per module, typed contracts at boundaries (`apps/shared/protocol.ts`), log errors with context (`logger('tag')`).
 - **Every service has settings**, set in the UI (Settings tab), never by editing files. A service declares a `Section` schema (`apps/shared/settings.ts`): core sections in `apps/core/src/settings.ts` (`CORE_SECTIONS`), agent modules in their `index.ts` (`settings` + `applySettings`). The Settings tab renders every section from the schema; nothing to add in the UI. Display choices shared by devices: `ui.*` keys (fan/drive names, hidden actions); device-only choices (theme, chart layout): localStorage.
@@ -36,7 +37,7 @@ Full plan + decisions: `~/.plans/pc-web-dashboard.md` (read it first). PC contex
 ## Install + releases (phase 6, 2026-12-06)
 - `install.sh` (repo root, also a release asset; nvm-style `curl …/releases/latest/download/install.sh | bash`, no sudo): downloads `pc-dashboard-linux-<arch>.tar.gz` + `.sha256` (falls back to `gh release download` while the repo is private), or `PCD_TARBALL=<file>`; unpacks to `~/.local/share/pc-dashboard/app/`, DB `~/.local/share/pc-dashboard/pc-dashboard.db`, env `~/.config/pc-dashboard/pc-dashboard.env` (kept on updates), units `pc-dashboard-core` / `pc-dashboard-agent` (agent `Restart=always`; rewritten every run = absolute node path, re-run after a Node upgrade). `--agent-only` (+ `PCD_CORE_URL`/`PCD_AGENT_TOKEN`), `--uninstall`, `PCD_VERSION`.
 - `scripts/package.sh` builds the tarball into `release/` (web build + `tsc -p tsconfig.build.json` `.ts` → `.js` with `rewriteRelativeImportExtensions` + helper.py + repo node_modules pruned to `ws` + `node-pty`). `packaging/linux/install.sh` = package.sh + install.sh from this checkout (refuses while tmux `pcd` runs).
-- Release: `npm version patch|minor` + `git push --follow-tags` → `.github/workflows/release.yml` (tag must equal package.json version). Agent `VERSION` is read from package.json.
+- Release (main is protected: PR only, owner merges with bypass): bump `package.json` version on a branch with `npm version <preminor --preid beta|prerelease|minor|patch> --no-git-tag-version`, PR, user merges, then tag main `v<version>` + push the tag → `.github/workflows/release.yml` (tag must equal package.json version; tag with a dash = GitHub pre-release = beta, skipped by `releases/latest`). Agent `VERSION` is read from package.json.
 - `scripts/dev.sh` refuses while the services run (same port + fans).
 - `Dockerfile` + `compose.yaml` = core only (host network, 127.0.0.1). Tested with podman 2026-12-06.
 - Remote helper env: `desktopEnv()` in `modules/remote/linux.ts` reads WAYLAND_DISPLAY etc. from `systemctl --user show-environment` (agent may start at boot before the desktop).

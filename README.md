@@ -31,6 +31,7 @@ and go to `https://<pc-name>.<your-tailnet>.ts.net:8300` (only devices on your t
 |---|---|
 | Update | the same install line again (keeps your database and settings) |
 | Install a given version | `curl -fsSL …/install.sh \| PCD_VERSION=v0.6.0 bash` |
+| Try a beta | `curl -fsSL …/install.sh \| PCD_VERSION=v0.7.0-beta.0 bash` (see [Releases](https://github.com/rem029/pc-dashboard/releases) for the latest pre-release; go back with the normal install line) |
 | Start at boot, before login (fans + stats) | `loginctl enable-linger $USER` |
 | Uninstall | `curl -fsSL …/install.sh \| bash -s -- --uninstall` (keeps your data) |
 | See the logs | `journalctl --user -u pc-dashboard-core -u pc-dashboard-agent -f` |
@@ -69,5 +70,14 @@ npm run dev       # core + agent + UI rebuild-on-save in tmux session "pcd" (sto
 npm run check     # TypeScript
 npm test
 ```
-Install from a checkout: `packaging/linux/install.sh`. Release: `npm version patch|minor`, then push the tag;
-GitHub Actions builds the tarball and publishes the release. Code layout and rules: [CLAUDE.md](CLAUDE.md).
+Install from a checkout: `packaging/linux/install.sh`. Code layout and rules: [CLAUDE.md](CLAUDE.md).
+
+### Releases
+Changes reach `main` through pull requests; a `v*` tag on `main` makes GitHub Actions check, test, build the tarball and publish the release.
+1. On a branch, bump the version without tagging, and merge it with a PR:
+   - first beta of the next minor version: `npm version preminor --preid beta --no-git-tag-version` (0.6.0 → 0.7.0-beta.0)
+   - next beta: `npm version prerelease --no-git-tag-version` (→ 0.7.0-beta.1)
+   - final release: `npm version minor --no-git-tag-version` (0.7.0-beta.1 → 0.7.0; `patch` for a small fix)
+2. Tag the merged commit: `git checkout main && git pull && git tag v$(node -p 'require("./package.json").version') && git push origin --tags`.
+
+A tag with a dash (`v0.7.0-beta.0`) is published as a **pre-release**: the normal install line skips it, testers install it with `PCD_VERSION`. A plain tag (`v0.7.0`) becomes the latest release everyone gets.

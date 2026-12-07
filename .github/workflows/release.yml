@@ -1,5 +1,7 @@
-# Push a tag like v0.6.0 (npm version minor && git push --follow-tags) -> checks, tests, build, GitHub release with
+# Push a tag like v0.6.0 on main (steps: README → Releases) -> checks, tests, build, GitHub release with
 # pc-dashboard-linux-x64.tar.gz (+ .sha256) and install.sh as assets.
+# A tag with a dash (v0.7.0-beta.0) becomes a pre-release:
+# releases/latest (the normal install line) skips it, so only people who ask for it get a beta.
 name: release
 on:
   push:
@@ -24,4 +26,7 @@ jobs:
       - name: GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" release/* --title "$GITHUB_REF_NAME" --generate-notes
+        run: |
+          pre=""
+          case "$GITHUB_REF_NAME" in *-*) pre="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" release/* --title "$GITHUB_REF_NAME" --generate-notes $pre
