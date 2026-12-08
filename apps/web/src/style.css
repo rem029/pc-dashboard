@@ -328,3 +328,20 @@ button.link.inline { padding: 0 4px; font-size: 12px; min-height: 0; vertical-al
 .thumb-zoom { width: 460px; zoom: .5; }
 .thumb-zoom .card { box-shadow: none; }
 .le-ghost { position: fixed; z-index: 50; pointer-events: none; transform: translate(-50%, calc(-100% - 22px)) rotate(-2deg); padding: 8px 12px; font-weight: 700; background: var(--sky); color: var(--on-accent); border: var(--bw) solid var(--border); border-radius: var(--r); box-shadow: var(--sh) var(--sh) 0 var(--shadow); white-space: nowrap; }
+
+/* ---------- alerts (Alerts page, toasts, nav count) ---------- */
+nav .count { display: inline-block; margin-left: 6px; min-width: 1.6em; padding: 1px 5px; border-radius: 999px; background: var(--red); color: #111; font-size: 11px; text-align: center; }
+.alert-list, .rules { list-style: none; margin: 0; padding: 0; }
+.alert-list li, .rules li { padding: 10px 0; border-top: 1px solid var(--card2); }
+.alert-list li:first-child, .rules li:first-child { border-top: 0; padding-top: 0; }
+.alert-list li { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.alert-list li small { margin-top: 2px; }
+.rule-form { border: var(--bw) solid var(--border); border-radius: var(--r); padding: 4px 12px; margin-bottom: 10px; background: var(--card2); }
+.seg.days { flex-wrap: wrap; }
+.seg.days button { padding: 6px 9px; }
+.toasts { position: fixed; right: 14px; bottom: 14px; z-index: 50; display: flex; flex-direction: column; gap: 10px; width: min(380px, calc(100vw - 28px)); }
+.toast { display: flex; align-items: flex-start; gap: 8px; padding: 10px; border: var(--bw) solid var(--border); border-radius: var(--r); box-shadow: var(--sh) var(--sh) 0 var(--shadow); color: #111; }
+.toast.hot { background: var(--red); }
+.toast.ok { background: var(--green); }
+.toast-body { flex: 1; display: flex; flex-direction: column; gap: 3px; text-align: left; background: none; border: 0; box-shadow: none; padding: 0; color: inherit; font-size: 13px; text-transform: none; }
+.toast-body b { font-size: 14px; }

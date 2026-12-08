@@ -7,7 +7,11 @@ export type Field =
   | { key: string; label: string; help?: string; type: 'int'; min: number; max: number; unit?: string; default: number }
   | { key: string; label: string; help?: string; type: 'bool'; default: boolean }
   | { key: string; label: string; help?: string; type: 'string'; maxLength: number; default: string }
-  | { key: string; label: string; help?: string; type: 'enum'; options: { value: string; label: string }[]; default: string };
+  | { key: string; label: string; help?: string; type: 'enum'; options: { value: string; label: string }[]; default: string }
+  | { key: string; label: string; help?: string; type: 'time'; default: string }   // "HH:MM" (24 h)
+  | { key: string; label: string; help?: string; type: 'days'; default: string };  // "Mon,Tue,..." (any subset, may be empty)
+
+export const WEEK_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 export type Section = { id: string; title: string; help?: string; fields: Field[] };
 export type Values = Record<string, number | boolean | string>;
@@ -39,6 +43,10 @@ export function fieldError(f: Field, v: unknown): string | null {
       return typeof v === 'string' && v.length <= f.maxLength ? null : `${f.label}: text up to ${f.maxLength} characters`;
     case 'enum':
       return f.options.some((o) => o.value === v) ? null : `${f.label}: pick one of ${f.options.map((o) => o.label).join(', ')}`;
+    case 'time':
+      return typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? null : `${f.label}: a time like 22:00`;
+    case 'days':
+      return typeof v === 'string' && (v === '' || v.split(',').every((d) => WEEK_DAYS.includes(d))) ? null : `${f.label}: days like Mon,Tue`;
   }
 }
 

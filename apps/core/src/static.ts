@@ -9,7 +9,7 @@ import { logger } from '../../shared/log.ts';
 
 const log = logger('static');
 const DIST = join(ROOT, 'apps/web/dist');
-const PAGES = new Set(['/stats', '/processes', '/fans', '/terminal', '/remote', '/actions', '/settings']);
+const PAGES = new Set(['/stats', '/processes', '/fans', '/terminal', '/remote', '/actions', '/alerts', '/settings']);
 const MIME: Record<string, string> = {
   '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.woff': 'font/woff',
   '.svg': 'image/svg+xml', '.png': 'image/png',

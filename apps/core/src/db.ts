@@ -36,6 +36,11 @@ const MIGRATIONS: ((db: DatabaseSync) => void)[] = [
   (db) => db.exec(`
     CREATE TABLE agents (id TEXT PRIMARY KEY, name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE,
       created INTEGER NOT NULL, last_seen INTEGER);`),
+  // 5: every alert that fired or resolved (channels = JSON: what was sent where, or why not)
+  (db) => db.exec(`
+    CREATE TABLE alerts_log (ts INTEGER NOT NULL, agent TEXT NOT NULL, rule_id TEXT NOT NULL, kind TEXT NOT NULL,
+      value REAL, title TEXT NOT NULL, text TEXT NOT NULL, channels TEXT NOT NULL);
+    CREATE INDEX alerts_log_ts ON alerts_log (ts);`),
 ];
 
 export function openDb(path = DB_PATH): DatabaseSync {
