@@ -111,3 +111,7 @@ export type Firing = { ruleId: string; agentId: string; since: number; title: st
 export type AlertLogRow = { ts: number; agent: string; rule_id: string; kind: string; value: number | null; title: string; text: string; channels: string };
 
 export type AlertsReply = { rules: AlertRule[]; firing: Firing[]; log: AlertLogRow[] }; // GET /api/alerts
+
+// A device that gets Web Push notifications (GET /api/push). endpoint = the browser's push URL (the page finds itself by it).
+export type PushSub = { id: number; endpoint: string; label: string; created: number; lastTs: number | null; lastResult: string | null };
+export type PushReply = { publicKey: string; subs: PushSub[] };

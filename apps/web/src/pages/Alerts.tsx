@@ -1,4 +1,4 @@
-// Alerts page: what is firing now, the rules (add / edit / delete / on-off), recent alerts.
+// Alerts page: what is firing now, notifications (AlertsPush.tsx), email, the rules (add / edit / delete / on-off), recent alerts.
 // Rules are saved as one list (PUT /api/alerts/rules). Quiet hours live in Settings (core section "alerts").
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { METRICS, metricUnit, type AlertLogRow, type AlertRule, type AlertsReply } from '../../../shared/alerts.ts';
@@ -7,6 +7,7 @@ import { useApp } from '../state.tsx';
 import { dateTime } from '../format.ts';
 import { ask } from '../dialog.tsx';
 import { Card, Err } from '../ui.tsx';
+import { PushCard } from './AlertsPush.tsx';
 
 export function Alerts({ openSettings }: { openSettings: () => void }) {
   const { firing, logTick, agentId, coreCfg } = useApp();
@@ -37,7 +38,7 @@ export function Alerts({ openSettings }: { openSettings: () => void }) {
     catch (e) { setErr(errorText(e)); }
   };
   const test = async () => {
-    try { await api('/api/alerts/test', { method: 'POST', body: { agentId } }); setTestMsg('Sent: it should pop up in the corner.'); }
+    try { await api('/api/alerts/test', { method: 'POST', body: { agentId } }); setTestMsg('Sent: it should pop up in the corner, and as a notification on devices that have them on.'); }
     catch (e) { setTestMsg(errorText(e)); }
   };
   const testEmail = async () => {
@@ -63,8 +64,10 @@ export function Alerts({ openSettings }: { openSettings: () => void }) {
             <button type="button" onClick={test}>Send test alert</button>
             <span className="hint" role="status">{testMsg}</span>
           </div>
-          <p className="hint">Alerts show up in pages that are open. Notifications with the page closed come in the next update. Quiet hours: <button type="button" className="link" onClick={openSettings}>Settings → Alerts: quiet hours</button>.</p>
+          <p className="hint">Alerts pop up in pages that are open, and as notifications on devices that turned them on. Quiet hours: <button type="button" className="link" onClick={openSettings}>Settings → Alerts: quiet hours</button>.</p>
         </Card>
+
+        <PushCard />
 
         <Card title="Email" right={<span className={`chip ${email?.enabled ? 'ok' : 'off'}`}>{email?.enabled ? 'on' : 'off'}</span>}>
           <p className="hint" style={{ marginTop: 0 }}>
@@ -183,7 +186,7 @@ function RuleForm({ rule, onSave, onCancel }: { rule: AlertRule; onSave: (r: Ale
         <input type="number" min={0} max={86400} step={1} required value={r.forSec} onChange={(e) => set({ forSec: Math.round(Number(e.target.value)) })} />
       </label>
       <label className="field">PC <select value={r.agent} onChange={(e) => set({ agent: e.target.value })}>{pcs.map((p) => <option key={p} value={p}>{p === '*' ? 'Every PC' : p}</option>)}</select></label>
-      <label className="row" style={{ margin: '6px 0' }}><input type="checkbox" checked={r.channels.browser} onChange={(e) => set({ channels: { ...r.channels, browser: e.target.checked } })} /> Browser</label>
+      <label className="row" style={{ margin: '6px 0' }}><input type="checkbox" checked={r.channels.browser} onChange={(e) => set({ channels: { ...r.channels, browser: e.target.checked } })} /> Browser (open pages + notifications)</label>
       <label className="row" style={{ margin: '6px 0' }}><input type="checkbox" checked={r.channels.email} onChange={(e) => set({ channels: { ...r.channels, email: e.target.checked } })} /> Email {!emailOn && <small className="hint" style={{ margin: 0 }}>(email is off in Settings)</small>}</label>
       <label className="row" style={{ margin: '6px 0' }}><input type="checkbox" checked={r.ignoreQuiet} onChange={(e) => set({ ignoreQuiet: e.target.checked })} /> Ignore quiet hours (for critical rules)</label>
       <div className="row"><button className="primary">{isNew ? 'Add rule' : 'Save rule'}</button><button type="button" onClick={onCancel}>Cancel</button></div>
