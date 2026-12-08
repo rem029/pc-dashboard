@@ -1,6 +1,6 @@
 // Alert pop-ups in the corner of every page (rules with "Browser" on). Fired ones stay until closed,
 // "back to normal" ones go away after 10 s. Tap the text = open the Alerts page.
-// (Notifications while the page is closed = Web Push, a later step.)
+// Notifications while the page is closed = Web Push (pages/AlertsPush.tsx, public/sw.js).
 import { useEffect, useState } from 'react';
 import { useApp, type LiveAlert } from './state.tsx';
 

@@ -41,6 +41,10 @@ const MIGRATIONS: ((db: DatabaseSync) => void)[] = [
     CREATE TABLE alerts_log (ts INTEGER NOT NULL, agent TEXT NOT NULL, rule_id TEXT NOT NULL, kind TEXT NOT NULL,
       value REAL, title TEXT NOT NULL, text TEXT NOT NULL, channels TEXT NOT NULL);
     CREATE INDEX alerts_log_ts ON alerts_log (ts);`),
+  // 6: devices that get Web Push notifications (push.ts); last_result = what happened to the last push
+  (db) => db.exec(`
+    CREATE TABLE push_subs (id INTEGER PRIMARY KEY, endpoint TEXT NOT NULL UNIQUE, p256dh TEXT NOT NULL, auth TEXT NOT NULL,
+      label TEXT NOT NULL, created INTEGER NOT NULL, last_ts INTEGER, last_result TEXT);`),
 ];
 
 export function openDb(path = DB_PATH): DatabaseSync {

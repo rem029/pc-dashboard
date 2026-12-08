@@ -13,6 +13,11 @@ import { AppProvider } from './state.tsx';
 import { App } from './App.tsx';
 import { Dialogs } from './dialog.tsx';
 
+// Service worker for alert notifications (Web Push). Browsers only allow it on https:// or localhost.
+if ('serviceWorker' in navigator && isSecureContext) {
+  navigator.serviceWorker.register('/sw.js').catch((e) => console.warn('[sw] register failed', e));
+}
+
 createRoot(document.getElementById('root')!).render(
   <AppProvider>
     <App />

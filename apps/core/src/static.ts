@@ -1,5 +1,6 @@
 // Pages and files from the web UI build (apps/web/dist, made by `npm run build`):
-// /login (public), one URL per page (same index.html, logged in only), /assets/* (hashed names, cached).
+// /login (public), one URL per page (same index.html, logged in only), /assets/* (hashed names, cached),
+// files from apps/web/public (sw.js, manifest, icons: public, never cached, so a new sw.js is picked up).
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { readFileSync, existsSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
@@ -12,7 +13,7 @@ const DIST = join(ROOT, 'apps/web/dist');
 const PAGES = new Set(['/stats', '/processes', '/fans', '/terminal', '/remote', '/actions', '/alerts', '/settings']);
 const MIME: Record<string, string> = {
   '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.woff': 'font/woff',
-  '.svg': 'image/svg+xml', '.png': 'image/png',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json',
 };
 if (!existsSync(join(DIST, 'index.html'))) log.error(`no web UI build in ${DIST}: run "npm run build"`);
 

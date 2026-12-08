@@ -12,7 +12,8 @@ import { agentList, agentSections, command, saveAgentSettings, disconnectAgent }
 import { listRegistered, registerAgent, removeAgent } from './registry.ts';
 import { history } from './history.ts';
 import { getRules, saveRules, firingList, readLog, sendTest, sendTestEmail } from './alerts.ts';
-import { STARTER_RULES, type AlertsReply } from '../../shared/alerts.ts';
+import { STARTER_RULES, type AlertsReply, type PushReply } from '../../shared/alerts.ts';
+import { listSubs, publicKey, push, removeSub, subscribe } from './push.ts';
 
 type Ctx = { req: IncomingMessage; res: ServerResponse; url: URL; params: string[] };
 type Route = { method: string; path: RegExp; public?: boolean; run: (c: Ctx) => Promise<unknown> | unknown };
@@ -122,7 +123,33 @@ const ROUTES: Route[] = [
       try { return { result: await sendTestEmail() }; } catch (e: any) { throw new HttpError(502, e.message); }
     },
   },
-  { method: 'POST', path: /^\/api\/alerts\/test$/, run: async ({ req }) => { sendTest(String((await readBody(req)).agentId ?? '')); return ok; } },
+  { method: 'POST', path: /^\/api\/alerts\/test$/, run: async ({ req }) => { await sendTest(String((await readBody(req)).agentId ?? '')); return ok; } },
+
+  // ---------- Web Push devices ----------
+  { method: 'GET', path: /^\/api\/push$/, run: (): PushReply => ({ publicKey: publicKey(), subs: listSubs() }) },
+  {
+    method: 'POST', path: /^\/api\/push\/subscribe$/, run: async ({ req }) => {
+      let s;
+      try { s = subscribe(await readBody(req)); } catch (e: any) { throw new HttpError(400, e.message); }
+      audit('web', 'push.subscribe', `${s.label} (${new URL(s.endpoint).host})`);
+      return s;
+    },
+  },
+  {
+    method: 'DELETE', path: /^\/api\/push\/subs\/(\d+)$/, run: ({ params }) => {
+      const s = removeSub(Number(params[0]));
+      if (!s) throw new HttpError(404, 'device not found');
+      audit('web', 'push.remove', s.label);
+      return ok;
+    },
+  },
+  {
+    method: 'POST', path: /^\/api\/push\/subs\/(\d+)\/test$/, run: async ({ params }) => {
+      const result = await push({ title: 'Test notification', body: 'If you see this, alerts reach this device even with the page closed.', tag: 'test', kind: 'test', url: '/alerts' }, Number(params[0]));
+      audit('web', 'push.test', result);
+      return { result };
+    },
+  },
 
   // ---------- audit log ----------
   { method: 'GET', path: /^\/api\/audit$/, run: ({ url }): AuditRow[] => readAudit(Number(url.searchParams.get('limit') ?? 200) || 200, url.searchParams.get('q') ?? '') },
