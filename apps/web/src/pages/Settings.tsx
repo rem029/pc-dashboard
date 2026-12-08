@@ -6,7 +6,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { AuditRow, Pc, PcAdded, SettingsReply } from '../../../shared/api.ts';
 import type { ActionInfo } from '../../../shared/commands.ts';
-import { WEEK_DAYS, type Field, type Section, type Values } from '../../../shared/settings.ts';
+import { SECRET_SET, WEEK_DAYS, type Field, type Section, type Values } from '../../../shared/settings.ts';
 import { api, cmd, errorText, goLogin } from '../api.ts';
 import { useApp } from '../state.tsx';
 import { dateTime } from '../format.ts';
@@ -77,8 +77,24 @@ function FieldInput({ f, value, set }: { f: Field; value: Values[string]; set: (
   else if (f.type === 'enum') el = <select value={String(value)} onChange={(e) => set(e.target.value)}>{f.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>;
   else if (f.type === 'time') el = <input type="time" value={String(value)} onChange={(e) => set(e.target.value)} />;
   else if (f.type === 'days') el = <DaysInput value={String(value)} set={set} />;
+  else if (f.type === 'secret') el = <SecretInput value={String(value)} max={f.maxLength} set={set} />;
   else el = <input type="text" maxLength={f.maxLength} value={String(value)} onChange={(e) => set(e.target.value)} />;
   return <><label className="field">{f.label}{f.type === 'int' && f.unit ? ` (${f.unit})` : ''} {el}</label>{help}</>;
+}
+
+// Password field: the stored one never comes back from core (it sends SECRET_SET). Typing replaces it,
+// Remove clears it, leaving it alone keeps it.
+function SecretInput({ value, max, set }: { value: string; max: number; set: (v: string) => void }) {
+  const [kept, setKept] = useState(value === SECRET_SET); // a stored one is kept unless typed over or removed
+  const typed = value === SECRET_SET ? '' : value;
+  return (
+    <span className="row" style={{ margin: 0, flexWrap: 'nowrap' }}>
+      <input type="password" autoComplete="new-password" maxLength={max} style={{ flex: 1 }}
+        placeholder={kept ? 'stored (type to change)' : 'not set'} value={typed}
+        onChange={(e) => set(e.target.value === '' && kept ? SECRET_SET : e.target.value)} />
+      {kept && <button type="button" className="small" onClick={() => { setKept(false); set(''); }}>Remove</button>}
+    </span>
+  );
 }
 
 // Seven toggle buttons; value "Mon,Wed" (always in week order).

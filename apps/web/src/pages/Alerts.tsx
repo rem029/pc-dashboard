@@ -9,18 +9,19 @@ import { ask } from '../dialog.tsx';
 import { Card, Err } from '../ui.tsx';
 
 export function Alerts({ openSettings }: { openSettings: () => void }) {
-  const { firing, onAlert, agentId } = useApp();
+  const { firing, logTick, agentId, coreCfg } = useApp();
   const [rules, setRules] = useState<AlertRule[] | null>(null);
   const [log, setLog] = useState<AlertLogRow[]>([]);
   const [err, setErr] = useState('');
   const [editing, setEditing] = useState<AlertRule | null>(null);
   const [testMsg, setTestMsg] = useState('');
+  const [mailMsg, setMailMsg] = useState<{ text: string; failed: boolean } | null>(null);
+  const email = coreCfg.email;
 
   const load = useCallback(() => {
     api<AlertsReply>('/api/alerts').then((r) => { setRules(r.rules); setLog(r.log); }).catch((e) => setErr(errorText(e)));
   }, []);
-  useEffect(load, [load]);
-  useEffect(() => onAlert(load), [onAlert, load]); // new alert = new log row
+  useEffect(load, [load, logTick]); // core wrote a log row
 
   const save = async (next: AlertRule[]) => {
     try { setRules(await api<AlertRule[]>('/api/alerts/rules', { method: 'PUT', body: next })); setErr(''); return true; }
@@ -38,6 +39,11 @@ export function Alerts({ openSettings }: { openSettings: () => void }) {
   const test = async () => {
     try { await api('/api/alerts/test', { method: 'POST', body: { agentId } }); setTestMsg('Sent: it should pop up in the corner.'); }
     catch (e) { setTestMsg(errorText(e)); }
+  };
+  const testEmail = async () => {
+    setMailMsg({ text: 'Sending…', failed: false });
+    try { setMailMsg({ text: `Test email ${(await api<{ result: string }>('/api/alerts/test-email', { method: 'POST' })).result}.`, failed: false }); }
+    catch (e) { setMailMsg({ text: errorText(e), failed: true }); }
   };
   const onSubmit = async (r: AlertRule) => {
     const exists = rules!.some((x) => x.id === r.id);
@@ -57,7 +63,18 @@ export function Alerts({ openSettings }: { openSettings: () => void }) {
             <button type="button" onClick={test}>Send test alert</button>
             <span className="hint" role="status">{testMsg}</span>
           </div>
-          <p className="hint">Alerts show up in pages that are open. Notifications with the page closed and email come in the next updates. Quiet hours: <button type="button" className="link" onClick={openSettings}>Settings → Alerts: quiet hours</button>.</p>
+          <p className="hint">Alerts show up in pages that are open. Notifications with the page closed come in the next update. Quiet hours: <button type="button" className="link" onClick={openSettings}>Settings → Alerts: quiet hours</button>.</p>
+        </Card>
+
+        <Card title="Email" right={<span className={`chip ${email?.enabled ? 'ok' : 'off'}`}>{email?.enabled ? 'on' : 'off'}</span>}>
+          <p className="hint" style={{ marginTop: 0 }}>
+            {email?.enabled ? <>Alert emails go to <b>{String(email.to) || '(no address yet)'}</b> through {String(email.host) || '(no server yet)'}.</> : 'Alert emails are off.'}
+            {' '}Max one email per alert every 10 min, 20 per hour. <button type="button" className="link" onClick={openSettings}>Settings → Email (SMTP)</button>
+          </p>
+          <div className="row">
+            <button type="button" onClick={testEmail} disabled={!email?.enabled}>Send test email</button>
+          </div>
+          {mailMsg && (mailMsg.failed ? <Err msg={mailMsg.text} /> : <p className="hint" role="status">{mailMsg.text}</p>)}
         </Card>
 
         <Card title="Rules" right={<button type="button" className="small primary" onClick={() => setEditing(newRule())}>+ Add rule</button>}>
@@ -127,7 +144,8 @@ function metricLabel(metric: string, fanLabel: (id: string) => string, driveLabe
 }
 
 function RuleForm({ rule, onSave, onCancel }: { rule: AlertRule; onSave: (r: AlertRule) => void; onCancel: () => void }) {
-  const { agents, sample, fanLabel, driveLabel } = useApp();
+  const { agents, sample, fanLabel, driveLabel, coreCfg } = useApp();
+  const emailOn = !!coreCfg.email?.enabled;
   const [r, setR] = useState(rule);
   const set = (p: Partial<AlertRule>) => setR({ ...r, ...p });
 
@@ -166,7 +184,7 @@ function RuleForm({ rule, onSave, onCancel }: { rule: AlertRule; onSave: (r: Ale
       </label>
       <label className="field">PC <select value={r.agent} onChange={(e) => set({ agent: e.target.value })}>{pcs.map((p) => <option key={p} value={p}>{p === '*' ? 'Every PC' : p}</option>)}</select></label>
       <label className="row" style={{ margin: '6px 0' }}><input type="checkbox" checked={r.channels.browser} onChange={(e) => set({ channels: { ...r.channels, browser: e.target.checked } })} /> Browser</label>
-      <label className="row" style={{ margin: '6px 0' }}><input type="checkbox" checked={r.channels.email} onChange={(e) => set({ channels: { ...r.channels, email: e.target.checked } })} /> Email <small className="hint" style={{ margin: 0 }}>(not set up yet: coming in the next update)</small></label>
+      <label className="row" style={{ margin: '6px 0' }}><input type="checkbox" checked={r.channels.email} onChange={(e) => set({ channels: { ...r.channels, email: e.target.checked } })} /> Email {!emailOn && <small className="hint" style={{ margin: 0 }}>(email is off in Settings)</small>}</label>
       <label className="row" style={{ margin: '6px 0' }}><input type="checkbox" checked={r.ignoreQuiet} onChange={(e) => set({ ignoreQuiet: e.target.checked })} /> Ignore quiet hours (for critical rules)</label>
       <div className="row"><button className="primary">{isNew ? 'Add rule' : 'Save rule'}</button><button type="button" onClick={onCancel}>Cancel</button></div>
     </form>
