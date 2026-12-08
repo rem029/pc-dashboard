@@ -1,12 +1,13 @@
 // Alerts in core: rules (settings key alerts.rules), the engine run on every sample + a 1 s offline check,
 // delivery, and the log (table alerts_log + audit log).
-// Delivery now: open browser pages (WS { type: 'alert' }). Email = step 2, Web Push = step 3 (~/.plans/alerts.md).
+// Delivery: open browser pages (WS { type: 'alert' }), email (mail.ts). Web Push = step 3 (~/.plans/alerts.md).
 import { logger } from '../../shared/log.ts';
 import { METRICS, STARTER_RULES, metricUnit, validateRules, type AlertEvent, type AlertLogRow, type AlertRule, type Firing } from '../../shared/alerts.ts';
 import { db } from './db.ts';
 import { audit } from './audit.ts';
 import { core, getJSON, setJSON } from './settings.ts';
 import { agentLabels, agentList, onSample, toBrowsers } from './agents.ts';
+import { allowed, notReady, send } from './mail.ts';
 import { isQuiet, stateKey, step, type Change, type Reading, type RuleState } from './alertEngine.ts';
 
 const log = logger('alerts');
@@ -109,12 +110,38 @@ function deliver(c: Change) {
   toBrowsers({ type: 'alert', event });
   sendFiring();
 
-  const channels = {
-    browser: c.rule.channels.browser ? (quiet ? 'quiet hours: open pages only' : 'open pages') : 'off',
-    email: c.rule.channels.email ? 'not set up yet' : 'off',
-  };
-  insertLog.run(c.ts, c.agentId, c.rule.id, c.kind, c.value, title, text, JSON.stringify(channels));
   audit('alerts', `alert.${c.kind}`, `${title}: ${text}${quiet ? ' (quiet hours)' : ''}`);
+  // The log row is written once the email is out (or failed), so it says what happened.
+  emailFor(c, title, text, quiet).then((email) => {
+    const channels = { browser: c.rule.channels.browser ? (quiet ? 'quiet hours: open pages only' : 'open pages') : 'off', email };
+    insertLog.run(c.ts, c.agentId, c.rule.id, c.kind, c.value, title, text, JSON.stringify(channels));
+    toBrowsers({ type: 'alerts.logged' });
+  }).catch((e) => log.error(`logging ${c.rule.id} on ${c.agentId} failed`, e));
+}
+
+// What happened with the email for this alert (shown in the log).
+async function emailFor(c: Change, title: string, text: string, quiet: boolean): Promise<string> {
+  if (!c.rule.channels.email) return 'off';
+  if (quiet) return 'quiet hours: not sent';
+  const why = notReady() ?? allowed(`${c.rule.id}|${c.agentId}|${c.kind}`);
+  if (why) return why;
+  const lines = [text, `PC: ${c.agentId}`, `Time: ${new Date(c.ts).toLocaleString()}`];
+  if (c.kind === 'resolved') lines.push(`Started: ${new Date(c.firedAt).toLocaleString()}`);
+  try { return await send({ subject: title, lines, kind: c.kind }); }
+  catch (e: any) { return `failed: ${e.message}`; }
+}
+
+// "Send test email" on the Alerts page: no rate limit; throws with the server's answer so the page can show it.
+export async function sendTestEmail(): Promise<string> {
+  const why = notReady();
+  if (why) throw new Error(why);
+  const title = 'Test email';
+  const text = 'If you can read this, alert emails work.';
+  const result = await send({ subject: title, lines: [text, `Time: ${new Date().toLocaleString()}`], kind: 'test' });
+  insertLog.run(Date.now(), '', 'test', 'test', null, title, text, JSON.stringify({ email: result }));
+  audit('web', 'alert.test_email', result);
+  toBrowsers({ type: 'alerts.logged' });
+  return result;
 }
 
 function run(r: Reading) {
@@ -130,6 +157,7 @@ export function sendTest(agentId: string) {
   const text = 'If you see this, alerts reach this device.';
   toBrowsers({ type: 'alert', event: { ts, agentId, ruleId: 'test', kind: 'fired', value: null, title, text, quiet: false, toast: true } });
   insertLog.run(ts, agentId, 'test', 'test', null, title, text, JSON.stringify({ browser: 'open pages' }));
+  toBrowsers({ type: 'alerts.logged' });
   audit('web', 'alert.test', agentId);
 }
 

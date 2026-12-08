@@ -40,6 +40,25 @@ export const CORE_SECTIONS: Section[] = [
       { key: 'quietDays', label: 'Days', help: 'A night counts for the day it starts on.', type: 'days', default: 'Mon,Tue,Wed,Thu,Fri,Sat,Sun' },
     ],
   },
+  {
+    id: 'email', title: 'Email (SMTP)',
+    help: 'Alert emails go out through your mail provider\'s SMTP server. Use "Send test email" on the Alerts page to check these settings.',
+    fields: [
+      { key: 'enabled', label: 'Send alert emails', type: 'bool', default: false },
+      { key: 'host', label: 'SMTP server', help: 'For example smtp.yourdomain.com', type: 'string', maxLength: 200, default: '' },
+      { key: 'port', label: 'Port', help: 'Usually 587 with STARTTLS, 465 with TLS.', type: 'int', min: 1, max: 65535, default: 587 },
+      {
+        key: 'security', label: 'Security', type: 'enum', default: 'starttls', options: [
+          { value: 'starttls', label: 'STARTTLS (port 587)' }, { value: 'tls', label: 'TLS (port 465)' }, { value: 'none', label: 'None (local test servers only)' },
+        ],
+      },
+      { key: 'user', label: 'Username', help: 'Empty = no login.', type: 'string', maxLength: 200, default: '' },
+      { key: 'password', label: 'Password', help: 'Stored on the dashboard PC and never shown again. Leave it empty to keep the stored one.', type: 'secret', maxLength: 500, default: '' },
+      { key: 'from', label: 'From address', help: 'For example PC Dashboard <alerts@yourdomain.com>', type: 'string', maxLength: 200, default: '' },
+      { key: 'to', label: 'Send to', help: 'One or more addresses, separated by commas.', type: 'string', maxLength: 500, default: '' },
+      { key: 'subjectPrefix', label: 'Subject starts with', type: 'string', maxLength: 40, default: '[pc-dashboard]' },
+    ],
+  },
 ];
 
 const get = db.prepare('SELECT value FROM settings WHERE key = ?');
@@ -58,9 +77,10 @@ const coreSection = (id: string) => {
 };
 
 // Current values of a core section (defaults for anything not saved).
-export function core(id: 'auth' | 'history' | 'terminal' | 'processes' | 'alerts'): Values {
+export function core(id: 'auth' | 'history' | 'terminal' | 'processes' | 'alerts' | 'email'): Values {
   return withDefaults(coreSection(id), getJSON(`core:${id}`));
 }
+export const coreSectionById = (id: string) => coreSection(id);
 export function saveCore(id: string, update: unknown): Values {
   const s = coreSection(id);
   const v = validateSection(s, withDefaults(s, getJSON(`core:${id}`)), update);

@@ -6,11 +6,12 @@ import type { AuthState, SettingsReply, Pc, PcAdded, AuditRow } from '../../shar
 import { json, readBody, clientIp, HttpError } from './http.ts';
 import { hasPassword, setPassword, checkPassword, tryLogin, newSession, endSession, endAllSessions, loggedIn, originOk, MIN_PASSWORD } from './auth.ts';
 import { audit, readAudit } from './audit.ts';
-import { CORE_SECTIONS, core, saveCore, getJSON, setJSON, agentValues } from './settings.ts';
+import { CORE_SECTIONS, core, saveCore, getJSON, setJSON, agentValues, coreSectionById } from './settings.ts';
+import { maskSecrets } from '../../shared/settings.ts';
 import { agentList, agentSections, command, saveAgentSettings, disconnectAgent } from './agents.ts';
 import { listRegistered, registerAgent, removeAgent } from './registry.ts';
 import { history } from './history.ts';
-import { getRules, saveRules, firingList, readLog, sendTest } from './alerts.ts';
+import { getRules, saveRules, firingList, readLog, sendTest, sendTestEmail } from './alerts.ts';
 import { STARTER_RULES, type AlertsReply } from '../../shared/alerts.ts';
 
 type Ctx = { req: IncomingMessage; res: ServerResponse; url: URL; params: string[] };
@@ -66,14 +67,14 @@ const ROUTES: Route[] = [
   {
     // Every section with its schema + values: core services, then each online agent's modules.
     method: 'GET', path: /^\/api\/settings$/, run: (): SettingsReply => ({
-      core: CORE_SECTIONS.map((s) => ({ section: s, values: core(s.id as any) })),
-      agents: agentList().map((a) => ({ agentId: a.id, sections: agentSections(a.id).map((s) => ({ section: s, values: agentValues(a.id, s) })) })),
+      core: CORE_SECTIONS.map((s) => ({ section: s, values: maskSecrets(s, core(s.id as any)) })),
+      agents: agentList().map((a) => ({ agentId: a.id, sections: agentSections(a.id).map((s) => ({ section: s, values: maskSecrets(s, agentValues(a.id, s)) })) })),
     }),
   },
   {
     method: 'PUT', path: /^\/api\/settings\/core\/(\w+)$/, run: async ({ req, params }) => {
       let v;
-      try { v = saveCore(params[0], await readBody(req)); } catch (e: any) { throw new HttpError(400, e.message); }
+      try { v = maskSecrets(coreSectionById(params[0]), saveCore(params[0], await readBody(req))); } catch (e: any) { throw new HttpError(400, e.message); }
       audit('web', 'settings.save', `core:${params[0]} ${JSON.stringify(v)}`);
       return v;
     },
@@ -114,6 +115,11 @@ const ROUTES: Route[] = [
       const r = saveRules(STARTER_RULES);
       audit('web', 'alerts.rules_reset');
       return r;
+    },
+  },
+  {
+    method: 'POST', path: /^\/api\/alerts\/test-email$/, run: async () => {
+      try { return { result: await sendTestEmail() }; } catch (e: any) { throw new HttpError(502, e.message); }
     },
   },
   { method: 'POST', path: /^\/api\/alerts\/test$/, run: async ({ req }) => { sendTest(String((await readBody(req)).agentId ?? '')); return ok; } },
