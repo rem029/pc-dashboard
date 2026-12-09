@@ -14,6 +14,8 @@ import { history } from './history.ts';
 import { getRules, saveRules, firingList, readLog, sendTest, sendTestEmail } from './alerts.ts';
 import { STARTER_RULES, type AlertsReply, type PushReply } from '../../shared/alerts.ts';
 import { listSubs, publicKey, push, removeSub, subscribe } from './push.ts';
+import { check, latest, settingsChanged, updatesReply } from './updates.ts';
+import { compareVersions, type UpdateStarted } from '../../shared/updates.ts';
 
 type Ctx = { req: IncomingMessage; res: ServerResponse; url: URL; params: string[] };
 type Route = { method: string; path: RegExp; public?: boolean; run: (c: Ctx) => Promise<unknown> | unknown };
@@ -77,6 +79,7 @@ const ROUTES: Route[] = [
       let v;
       try { v = maskSecrets(coreSectionById(params[0]), saveCore(params[0], await readBody(req))); } catch (e: any) { throw new HttpError(400, e.message); }
       audit('web', 'settings.save', `core:${params[0]} ${JSON.stringify(v)}`);
+      if (params[0] === 'updates') settingsChanged();
       return v;
     },
   },
@@ -148,6 +151,24 @@ const ROUTES: Route[] = [
       const result = await push({ title: 'Test notification', body: 'If you see this, alerts reach this device even with the page closed.', tag: 'test', kind: 'test', url: '/alerts' }, Number(params[0]));
       audit('web', 'push.test', result);
       return { result };
+    },
+  },
+
+  // ---------- updates ----------
+  { method: 'GET', path: /^\/api\/updates$/, run: () => updatesReply() },
+  { method: 'POST', path: /^\/api\/updates\/check$/, run: () => check() },
+  {
+    // Update one PC to the newest release on the channel (the tag comes from core's check, not from the browser).
+    method: 'POST', path: /^\/api\/updates\/run$/, run: async ({ req }): Promise<UpdateStarted> => {
+      const agentId = str((await readBody(req)).agentId, 'agentId');
+      const l = latest();
+      if (!l) throw new HttpError(409, 'no release known yet: press Check now first');
+      const agent = agentList().find((a) => a.id === agentId);
+      if (!agent) throw new HttpError(404, `${agentId} is offline`);
+      if (compareVersions(l.version, agent.version) <= 0) throw new HttpError(409, `${agentId} already runs ${agent.version}`);
+      audit('web', 'update.run', `${agentId} ${agent.version} -> ${l.version}`);
+      try { return await command(agentId, 'update.run', { tag: l.tag }, 60_000); }
+      catch (e: any) { throw new HttpError(502, e.message); }
     },
   },
 

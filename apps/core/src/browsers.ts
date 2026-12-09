@@ -11,6 +11,7 @@ import { audit } from './audit.ts';
 import { core } from './settings.ts';
 import { tryLogin } from './auth.ts';
 import { firingList } from './alerts.ts';
+import { available as updatesAvailable } from './updates.ts';
 
 const log = logger('browsers');
 const browsers = new Set<WebSocket>();
@@ -55,6 +56,7 @@ export function onBrowserSocket(ws: WebSocket) {
   locks.set(ws, lock);
   send({ type: 'agents', agents: agentList() });
   send({ type: 'alerts.firing', firing: firingList() });
+  send({ type: 'updates', available: updatesAvailable() });
 
   function unlock(password: unknown) {
     const err = tryLogin(password);

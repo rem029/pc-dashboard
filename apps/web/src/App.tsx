@@ -23,7 +23,7 @@ const THEME_NEXT: Record<Theme, Theme> = { '': 'dark', dark: 'light', light: '' 
 const THEME_TEXT: Record<Theme, string> = { '': 'Auto', dark: 'Dark', light: 'Light' };
 
 export function App() {
-  const { status: wsStatus, agents, agentId, setAgentId, agent, sample, stale, connected, firing } = useApp();
+  const { status: wsStatus, agents, agentId, setAgentId, agent, sample, stale, connected, firing, updateAvailable } = useApp();
   // connected but no fresh samples from this PC: say so instead of "live"
   const status = connected && agentId && sample && stale ? { cls: 'warm', text: 'no data' } : wsStatus;
   const theme = useTheme();
@@ -63,7 +63,7 @@ export function App() {
       <nav aria-label="Pages">
         {PAGES.map((p) => (
           <button key={p} className={[p === page ? 'on' : '', moduleOff(p) ? 'off' : ''].join(' ')} aria-current={p === page ? 'page' : undefined} onClick={() => go(p)}>
-            {TITLES[p]}{p === 'alerts' && firing.length > 0 && <span className="count" aria-label={`${firing.length} firing`}>{firing.length}</span>}
+            {TITLES[p]}{p === 'alerts' && firing.length > 0 && <span className="count" aria-label={`${firing.length} firing`}>{firing.length}</span>}{p === 'settings' && updateAvailable && <span className="count" aria-label="update available">1</span>}
           </button>
         ))}
       </nav>
