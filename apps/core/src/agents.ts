@@ -28,6 +28,7 @@ const sampleHooks: ((agentId: string, s: Sample) => void)[] = [];
 export const onSample = (fn: (agentId: string, s: Sample) => void) => { sampleHooks.push(fn); };
 
 export const agentLabels = (agentId: string) => agents.get(agentId)?.hello.labels;
+export const lastSample = (agentId: string): Sample | null => agents.get(agentId)?.last ?? null;
 
 // What browsers see about each agent.
 export const agentList = (): AgentSummary[] => [...agents.entries()].map(([id, a]) => ({

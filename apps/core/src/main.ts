@@ -16,6 +16,7 @@ import { rollup, prune } from './history.ts';
 import { startAlerts } from './alerts.ts';
 import { api } from './routes.ts';
 import { serveStatic } from './static.ts';
+import { mcp } from './mcp.ts';
 
 const log = logger('core');
 if (!process.env.AGENT_TOKEN) log.warn('AGENT_TOKEN not set, using the dev token (fine on 127.0.0.1 only)');
@@ -24,6 +25,7 @@ const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', 'http://x');
   try {
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);
+    if (url.pathname === '/mcp') return await mcp(req, res);
     serveStatic(req, res, url);
   } catch (e: any) {
     log.error(`${req.method} ${url.pathname}`, e);
