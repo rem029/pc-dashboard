@@ -2,6 +2,7 @@
 // The terminal page stays mounted (hidden) so its shells survive switching tabs; other pages mount when shown.
 import { useEffect, useState } from 'react';
 import { api, goLogin } from './api.ts';
+import type { AuthState } from '../../shared/api.ts';
 import { useApp } from './state.tsx';
 import { setTheme, useTheme, type Theme } from './prefs.ts';
 import { Stats } from './pages/Stats.tsx';
@@ -28,13 +29,16 @@ export function App() {
   const status = connected && agentId && sample && stale ? { cls: 'warm', text: 'no data' } : wsStatus;
   const theme = useTheme();
   const [page, setPage] = useState<Page>(pageFromUrl);
+  // Dev copy (core runs the .ts sources): a DEV badge + tab title, so it isn't mixed up with the installed one.
+  const [dev, setDev] = useState(false);
+  useEffect(() => { api<AuthState>('/api/auth').then((a) => setDev(a.dev)).catch(() => {}); }, []);
 
   useEffect(() => {
     const back = () => setPage(pageFromUrl());
     addEventListener('popstate', back);
     return () => removeEventListener('popstate', back);
   }, []);
-  useEffect(() => { document.title = `${TITLES[page]} · PC Dashboard`; }, [page]);
+  useEffect(() => { document.title = `${dev ? 'DEV · ' : ''}${TITLES[page]} · PC Dashboard`; }, [page, dev]);
 
   const go = (p: Page) => {
     if (location.pathname !== `/${p}`) history.pushState(null, '', `/${p}`);
@@ -52,6 +56,7 @@ export function App() {
     <>
       <header>
         <span className="brand">PC Dash</span>
+        {dev && <span className="dev-badge" title={`Development copy on port ${location.port || 443}`}>DEV :{location.port || 443}</span>}
         <select aria-label="PC" value={agentId} onChange={(e) => setAgentId(e.target.value)}>
           {agents.length ? agents.map((a) => <option key={a.id} value={a.id}>{a.id}</option>) : <option value="">no PC online</option>}
         </select>
