@@ -4,7 +4,7 @@
 // Only for installs made by install.sh (~/.local/share/pc-dashboard/app); anything else gets the command to run.
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { homedir, platform } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,13 +17,16 @@ const run = promisify(execFile);
 const UNIT = 'pc-dashboard-update';
 const HOME = homedir();
 const APP = join(HOME, '.local/share/pc-dashboard/app');
+// Node gives the real path of this file, but HOME can go through a symlink (Fedora atomic / Bazzite:
+// /home -> /var/home), so compare real paths on both sides.
+const APP_REAL = existsSync(APP) ? realpathSync(APP) : APP;
 const HERE = fileURLToPath(import.meta.url);
 const ROOT = fileURLToPath(new URL('../../../../../', import.meta.url)).replace(/\/$/, '');
 const INSTALL_LINE = `curl -fsSL https://github.com/${REPO}/releases/latest/download/install.sh | bash`;
 
 async function info(): Promise<UpdateInfo> {
   if (platform() !== 'linux') return { ok: false, mode: null, reason: `Updating from the browser is not built for ${platform()} yet.` };
-  if (!HERE.startsWith(APP + '/')) {
+  if (!HERE.startsWith(APP_REAL + '/')) {
     return { ok: false, mode: null, reason: `This agent runs from ${ROOT}, not from an install made by install.sh. Update that copy yourself.`, fix: `cd ${ROOT} && git pull && npm ci` };
   }
   try { await run('systemd-run', ['--version']); } catch {
