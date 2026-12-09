@@ -13,6 +13,7 @@ import { dateTime } from '../format.ts';
 import { setTheme, setView, useTheme, useView } from '../prefs.ts';
 import { Card, Err, FixBox, Seg } from '../ui.tsx';
 import { ask } from '../dialog.tsx';
+import { UpdatesCard } from './Updates.tsx';
 
 export function Settings() {
   const [all, setAll] = useState<SettingsReply | null>(null);
@@ -23,6 +24,7 @@ export function Settings() {
     <section>
       <div className="cols" style={{ marginTop: 0 }}>
         <Account />
+        <UpdatesCard />
         <Appearance />
         <Card title="Where else">
           <div className="field">Fans shown + their names <span>Stats tab → Fans → Customize</span></div>

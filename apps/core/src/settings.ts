@@ -41,6 +41,18 @@ export const CORE_SECTIONS: Section[] = [
     ],
   },
   {
+    id: 'updates', title: 'Updates',
+    help: 'The dashboard asks GitHub for new releases every 6 hours. Nothing is installed by itself: you press Update for each PC (Settings → Updates).',
+    fields: [
+      { key: 'check', label: 'Check for new releases', help: 'Off = the dashboard never contacts GitHub.', type: 'bool', default: true },
+      {
+        key: 'channel', label: 'Channel', type: 'enum', default: 'stable', options: [
+          { value: 'stable', label: 'Stable (tested releases)' }, { value: 'beta', label: 'Beta (new features first, may have bugs)' },
+        ],
+      },
+    ],
+  },
+  {
     id: 'email', title: 'Email (SMTP)',
     help: 'Alert emails go out through your mail provider\'s SMTP server. Use "Send test email" on the Alerts page to check these settings.',
     fields: [
@@ -77,7 +89,7 @@ const coreSection = (id: string) => {
 };
 
 // Current values of a core section (defaults for anything not saved).
-export function core(id: 'auth' | 'history' | 'terminal' | 'processes' | 'alerts' | 'email'): Values {
+export function core(id: 'auth' | 'history' | 'terminal' | 'processes' | 'alerts' | 'email' | 'updates'): Values {
   return withDefaults(coreSection(id), getJSON(`core:${id}`));
 }
 export const coreSectionById = (id: string) => coreSection(id);
