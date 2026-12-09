@@ -2,7 +2,7 @@
 // and an Update button per PC (by hand only, nothing updates itself). The PC's agent runs install.sh in the
 // background; the page watches the agents list until that PC comes back with the new version.
 import { useCallback, useEffect, useState } from 'react';
-import { REPO, compareVersions, type UpdateInfo, type UpdatesReply, type UpdateStarted } from '../../../shared/updates.ts';
+import { FIRST_SELF_UPDATE, REPO, compareVersions, type UpdateInfo, type UpdatesReply, type UpdateStarted } from '../../../shared/updates.ts';
 import { api, cmd, errorText } from '../api.ts';
 import { useApp } from '../state.tsx';
 import { dateTime } from '../format.ts';
@@ -10,7 +10,7 @@ import { ask } from '../dialog.tsx';
 import { Card, Err, FixBox } from '../ui.tsx';
 
 const WAIT_MS = 2 * 60e3;
-type Run = { target: string; started: number; log: string; failed?: string };
+type Run = { target: string; back: boolean; started: number; log: string; failed?: string };
 
 // The installer line for PCs whose agent can't update itself (older than this feature).
 const installLine = (tag: string) => `curl -fsSL https://github.com/${REPO}/releases/download/${tag}/install.sh | PCD_VERSION=${tag} bash`;
@@ -43,7 +43,8 @@ export function UpdatesCard() {
       for (const [id, r] of Object.entries(rs)) {
         if (r.failed) continue;
         const a = agents.find((x) => x.id === id);
-        if (a && compareVersions(a.version, r.target) >= 0) { delete next[id]; changed = true; load(); }
+        const done = a && (r.back ? compareVersions(a.version, r.target) === 0 : compareVersions(a.version, r.target) >= 0);
+        if (done) { delete next[id]; changed = true; load(); }
         else if (Date.now() - r.started > WAIT_MS) { next[id] = { ...r, failed: a ? `${id} is back but still runs ${a.version}.` : `${id} has not come back after 2 minutes.` }; changed = true; }
       }
       return changed ? next : rs;
@@ -58,21 +59,28 @@ export function UpdatesCard() {
   };
 
   const latest = u?.latest;
-  const start = async (id: string, i: UpdateInfo) => {
+  const start = async (id: string, version: string, i: UpdateInfo, back: boolean) => {
     if (!latest) return;
     const ok = await ask({
-      title: `Update ${id} to ${latest.version}?`,
+      title: back ? `Go back to ${latest.version} on ${id}?` : `Update ${id} to ${latest.version}?`,
       body: <>
-        {i.mode === 'all' && <p>The dashboard runs on this PC too: it restarts, and this page reconnects by itself.</p>}
+        {back && <p>{id} runs {version}. Features added after {latest.version} stop working until you update again. Your settings, password, fans and history stay.</p>}
+        {back && compareVersions(latest.version, FIRST_SELF_UPDATE) < 0 && <>
+          <p><b>{latest.version} can't update from this page.</b> To come back to {version} later, run this on {id}:</p>
+          <FixBox command={installLine(`v${version}`)} />
+        </>}
+        {i.mode === 'all' && <p>The dashboard runs on this PC too: it restarts, and this page reconnects by itself. A copy of the database is saved first ({u?.backupPath}).</p>}
         <p>Fans go back to the BIOS for a few seconds while the agent restarts.</p>
       </>,
-      ok: `Update ${id}`,
+      ok: back ? `Go back to ${latest.version}` : `Update ${id}`,
+      danger: back,
     });
     if (!ok) return;
+    const run = { target: latest.version, back, started: Date.now() };
     try {
-      const r = await api<UpdateStarted>('/api/updates/run', { method: 'POST', body: { agentId: id } });
-      setRuns((m) => ({ ...m, [id]: { target: latest.version, started: Date.now(), log: r.log } }));
-    } catch (e) { setRuns((m) => ({ ...m, [id]: { target: latest.version, started: Date.now(), log: '', failed: errorText(e) } })); }
+      const r = await api<UpdateStarted>('/api/updates/run', { method: 'POST', body: { agentId: id, back } });
+      setRuns((m) => ({ ...m, [id]: { ...run, log: r.log } }));
+    } catch (e) { setRuns((m) => ({ ...m, [id]: { ...run, log: '', failed: errorText(e) } })); }
   };
 
   const newerThanCore = !!latest && !!u && compareVersions(latest.version, u.coreVersion) > 0;
@@ -103,20 +111,33 @@ export function UpdatesCard() {
           {agents.map((a) => {
             const i = info[a.id];
             const run = runs[a.id];
-            const behind = compareVersions(latest.version, a.version) > 0;
+            const order = compareVersions(latest.version, a.version);
+            const behind = order > 0, ahead = order < 0, todo = order !== 0;   // ahead = runs a beta newer than the channel's newest
+            const can = i && i !== 'old' && i.ok ? i : null;
             return (
               <div key={a.id}>
                 <div className="item">
                   <div className="name">{a.id}<small>{a.version}{i && i !== 'old' && i.mode === 'all' ? ' · runs the dashboard too' : ''}</small></div>
-                  {!behind ? <span className="chip ok">up to date</span>
-                    : run && !run.failed ? <span className="chip warm" role="status">Updating…</span>
-                    : i && i !== 'old' && i.ok ? <button type="button" className="small primary" onClick={() => start(a.id, i)}>Update to {latest.version}</button>
+                  {!todo ? <span className="chip ok">up to date</span>
+                    : run && !run.failed ? <span className="chip warm" role="status">{run.back ? 'Going back…' : 'Updating…'}</span>
+                    : ahead ? <span className="chip off">newer than {u?.channel}</span>
+                    : can ? <button type="button" className="small primary" onClick={() => start(a.id, a.version, can, false)}>Update to {latest.version}</button>
                     : <span className="chip off">update by hand</span>}
                 </div>
-                {behind && run && !run.failed && <p className="hint">Installing {run.target}. {i !== 'old' && i?.mode === 'all' ? 'The page reconnects when the dashboard is back.' : 'The PC reconnects when it is done.'}</p>}
-                {behind && run?.failed && (
+                {ahead && !run && (
                   <>
-                    <Err msg={`Update failed: ${run.failed}`} />
+                    <p className="hint">
+                      {a.id} runs {a.version}, newer than the newest {u?.channel} release ({latest.version}). Nothing to update:
+                      it gets updates again when a newer {u?.channel} release comes out. To leave the beta now, go back to {latest.version}.
+                    </p>
+                    {can ? <div className="row"><button type="button" className="small danger" onClick={() => start(a.id, a.version, can, true)}>Go back to {latest.version}</button></div>
+                      : <><p className="hint">{i && i !== 'old' && i.reason ? i.reason : `This PC's agent can't do it from the browser.`} To go back, run this on {a.id}:</p><FixBox command={installLine(latest.tag)} /></>}
+                  </>
+                )}
+                {todo && run && !run.failed && <p className="hint">Installing {run.target}. {i !== 'old' && i?.mode === 'all' ? 'The page reconnects when the dashboard is back.' : 'The PC reconnects when it is done.'}</p>}
+                {todo && run?.failed && (
+                  <>
+                    <Err msg={`${run.back ? 'Going back' : 'Update'} failed: ${run.failed}`} />
                     {run.log && <><p className="hint">What the installer said, on {a.id}:</p><FixBox command={run.log} /></>}
                   </>
                 )}

@@ -15,7 +15,7 @@ import { getRules, saveRules, firingList, readLog, sendTest, sendTestEmail } fro
 import { STARTER_RULES, type AlertsReply, type PushReply } from '../../shared/alerts.ts';
 import { listSubs, publicKey, push, removeSub, subscribe } from './push.ts';
 import { mcpInfo, newMcpToken, removeMcpToken } from './mcp.ts';
-import { check, latest, settingsChanged, updatesReply } from './updates.ts';
+import { backupDb, check, latest, settingsChanged, updatesReply } from './updates.ts';
 import { compareVersions, type UpdateStarted } from '../../shared/updates.ts';
 
 type Ctx = { req: IncomingMessage; res: ServerResponse; url: URL; params: string[] };
@@ -171,14 +171,21 @@ const ROUTES: Route[] = [
   { method: 'POST', path: /^\/api\/updates\/check$/, run: () => check() },
   {
     // Update one PC to the newest release on the channel (the tag comes from core's check, not from the browser).
+    // back: true = that release is OLDER than the PC (beta -> stable channel): go back to it.
     method: 'POST', path: /^\/api\/updates\/run$/, run: async ({ req }): Promise<UpdateStarted> => {
-      const agentId = str((await readBody(req)).agentId, 'agentId');
+      const body = await readBody(req);
+      const agentId = str(body.agentId, 'agentId');
+      const back = body.back === true;
       const l = latest();
       if (!l) throw new HttpError(409, 'no release known yet: press Check now first');
       const agent = agentList().find((a) => a.id === agentId);
       if (!agent) throw new HttpError(404, `${agentId} is offline`);
-      if (compareVersions(l.version, agent.version) <= 0) throw new HttpError(409, `${agentId} already runs ${agent.version}`);
-      audit('web', 'update.run', `${agentId} ${agent.version} -> ${l.version}`);
+      const order = compareVersions(l.version, agent.version);
+      if (order === 0) throw new HttpError(409, `${agentId} already runs ${agent.version}`);
+      if (order < 0 && !back) throw new HttpError(409, `${agentId} runs ${agent.version}, newer than ${l.version}`);
+      if (order > 0 && back) throw new HttpError(409, `${l.version} is newer than ${agent.version}: that is an update`);
+      try { backupDb(); } catch (e: any) { throw new HttpError(500, `couldn't copy the database first: ${e.message}`); }
+      audit('web', back ? 'update.back' : 'update.run', `${agentId} ${agent.version} -> ${l.version}`);
       try { return await command(agentId, 'update.run', { tag: l.tag }, 60_000); }
       catch (e: any) { throw new HttpError(502, e.message); }
     },

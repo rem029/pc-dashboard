@@ -29,11 +29,15 @@ export function compareVersions(a: string, b: string): number {
   return 0;
 }
 
+// First release with update.info / update.run: an older one can't be updated from the browser (install line instead).
+export const FIRST_SELF_UPDATE = '0.7.0-beta.1';
+
 export type Release = { tag: string; version: string; date: string; notes: string; prerelease: boolean; url: string };
 
 // GET /api/updates
 export type UpdatesReply = {
   coreVersion: string;
+  backupPath: string;         // database copy made before every update (or going back)
   channel: 'stable' | 'beta';
   checkOn: boolean;
   checkedAt: number | null;   // last check that reached GitHub
