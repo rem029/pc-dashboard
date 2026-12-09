@@ -31,6 +31,7 @@ type App = {
   onRemote: (fn: (m: TermMsg) => void) => () => void; // remote.* messages (signaling)
   firing: Firing[];        // alerts firing now, every PC
   onAlert: (fn: (e: LiveAlert) => void) => () => void;
+  updateAvailable: boolean; // core found a newer release than its own (Settings → Updates)
   logTick: number;         // goes up when core wrote a row to the alerts log (the Alerts page reloads)
   coreCfg: Record<string, Values>;
   reloadCoreCfg: () => void;
@@ -71,6 +72,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [hiddenActions, setHiddenActionsState] = useState<string[]>([]);
   const [firing, setFiring] = useState<Firing[]>([]);
   const [logTick, setLogTick] = useState(0);
+  const [updateAvailable, setUpdateAvailable] = useState(false);
 
   const ws = useRef<WebSocket | null>(null);
   const agentRef = useRef('');           // the WebSocket handler reads the current agent from here
@@ -113,6 +115,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
           setLive((l) => [...l.slice(-(LIVE_LEN - 1)), s]);
         } else if (m.type === 'alerts.firing') {
           setFiring(m.firing);
+        } else if (m.type === 'updates') {
+          setUpdateAvailable(!!m.available);
         } else if (m.type === 'alerts.logged') {
           setLogTick((n) => n + 1);
         } else if (m.type === 'alert') {
@@ -181,7 +185,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const driveLabel = (id: string) => driveLabels[id] || driveModel(id);
 
   const value: App = {
-    status, agents, agentId, setAgentId, agent, sample, sampleAt, stale, live, connected, send, onTerminal, onRemote, firing, onAlert, logTick,
+    status, agents, agentId, setAgentId, agent, sample, sampleAt, stale, live, connected, send, onTerminal, onRemote, firing, onAlert, logTick, updateAvailable,
     coreCfg, reloadCoreCfg, fanPrefs, setFanPrefs, driveLabels, hiddenActions, setHiddenActions,
     fanHeader, fanLabel, driveModel, driveLabel,
   };
