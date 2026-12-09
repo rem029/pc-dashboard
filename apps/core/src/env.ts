@@ -5,5 +5,5 @@ export const DB_PATH = process.env.DB_PATH ?? 'data/pc-dashboard.db';
 export const AGENT_TOKEN = process.env.AGENT_TOKEN ?? 'dev-agent-token';
 export const ALLOW_ORIGIN = (process.env.ALLOW_ORIGIN ?? '').split(',').filter(Boolean);
 export const ROOT = new URL('../../../', import.meta.url).pathname;
-// Dev = running the .ts sources from a checkout (npm run dev, test copies). Releases ship built .js.
-export const DEV = import.meta.url.endsWith('.ts');
+// NODE_ENV=development (npm run dev, test copies) = DEV badge in the UI. Unset or anything else = production.
+export const DEV = process.env.NODE_ENV === 'development';
