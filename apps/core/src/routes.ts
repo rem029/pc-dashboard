@@ -2,7 +2,7 @@
 // and every non-GET needs our own Origin. Errors: HttpError -> its status, anything else -> 500 (logged).
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { BROWSER_COMMANDS, QUIET_COMMANDS } from '../../shared/protocol.ts';
-import type { AuthState, SettingsReply, Pc, PcAdded, AuditRow } from '../../shared/api.ts';
+import type { AuthState, SettingsReply, Pc, PcAdded, AuditRow, McpInfo, McpToken } from '../../shared/api.ts';
 import { json, readBody, clientIp, HttpError } from './http.ts';
 import { hasPassword, setPassword, checkPassword, tryLogin, newSession, endSession, endAllSessions, loggedIn, originOk, MIN_PASSWORD } from './auth.ts';
 import { audit, readAudit } from './audit.ts';
@@ -14,6 +14,7 @@ import { history } from './history.ts';
 import { getRules, saveRules, firingList, readLog, sendTest, sendTestEmail } from './alerts.ts';
 import { STARTER_RULES, type AlertsReply, type PushReply } from '../../shared/alerts.ts';
 import { listSubs, publicKey, push, removeSub, subscribe } from './push.ts';
+import { mcpInfo, newMcpToken, removeMcpToken } from './mcp.ts';
 import { check, latest, settingsChanged, updatesReply } from './updates.ts';
 import { compareVersions, type UpdateStarted } from '../../shared/updates.ts';
 
@@ -154,6 +155,17 @@ const ROUTES: Route[] = [
     },
   },
 
+  // ---------- AI access (MCP, read-only) ----------
+  { method: 'GET', path: /^\/api\/mcp$/, run: (): McpInfo => mcpInfo() },
+  {
+    // New token (replaces the old one); shown once.
+    method: 'POST', path: /^\/api\/mcp\/token$/, run: (): McpToken => {
+      const token = newMcpToken();
+      audit('web', 'mcp.token_created');
+      return { token };
+    },
+  },
+  { method: 'DELETE', path: /^\/api\/mcp\/token$/, run: () => { removeMcpToken(); audit('web', 'mcp.off'); return ok; } },
   // ---------- updates ----------
   { method: 'GET', path: /^\/api\/updates$/, run: () => updatesReply() },
   { method: 'POST', path: /^\/api\/updates\/check$/, run: () => check() },

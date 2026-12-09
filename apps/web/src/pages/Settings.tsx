@@ -4,7 +4,7 @@
 //   "PC: <name>"   = an agent's module settings (stored by core, pushed to that PC)
 // Service cards are built from the schemas in GET /api/settings: a new service only declares its schema.
 import { useEffect, useState, type FormEvent } from 'react';
-import type { AuditRow, Pc, PcAdded, SettingsReply } from '../../../shared/api.ts';
+import type { AuditRow, McpInfo, McpToken, Pc, PcAdded, SettingsReply } from '../../../shared/api.ts';
 import type { ActionInfo } from '../../../shared/commands.ts';
 import { SECRET_SET, WEEK_DAYS, type Field, type Section, type Values } from '../../../shared/settings.ts';
 import { api, cmd, errorText, goLogin } from '../api.ts';
@@ -39,6 +39,7 @@ export function Settings() {
             url={`/api/settings/agent/${encodeURIComponent(a.agentId)}/${c.section.id}`} />
         )))}
         <Pcs />
+        <AiAccess />
         <Audit />
         <ActionsShown />
       </div>
@@ -217,6 +218,51 @@ function Pcs() {
           <p className="hint"><b>Added {added.id}.</b> Put these lines in the agent's env file on that PC
             (here: <code>~/.config/pc-dashboard/dev.env</code>), then restart the agent. The token is shown only now.</p>
           <FixBox command={added.env} pre />
+        </div>
+      )}
+    </Card>
+  );
+}
+
+// ---------- AI access (read-only MCP server at /mcp) ----------
+function AiAccess() {
+  const [info, setInfo] = useState<McpInfo | null>(null);
+  const [token, setToken] = useState('');
+  const [err, setErr] = useState('');
+  const load = () => api<McpInfo>('/api/mcp').then(setInfo).catch((e) => setErr(errorText(e)));
+  useEffect(() => { load(); }, []);
+  const url = `${location.origin}/mcp`;
+
+  const create = async () => {
+    if (info?.enabled && !(await ask({ title: 'Make a new token?', body: 'The old token stops working now. Apps that use it need the new one.', ok: 'New token', danger: true }))) return;
+    try { setToken((await api<McpToken>('/api/mcp/token', { method: 'POST' })).token); setErr(''); } catch (e) { setErr(`Couldn't make a token: ${errorText(e)}`); }
+    load();
+  };
+  const off = async () => {
+    if (!(await ask({ title: 'Turn AI access off?', body: 'The token stops working and AI apps can no longer read this dashboard.', ok: 'Turn off', danger: true }))) return;
+    try { await api('/api/mcp/token', { method: 'DELETE' }); setToken(''); setErr(''); } catch (e) { setErr(`Couldn't turn it off: ${errorText(e)}`); }
+    load();
+  };
+
+  return (
+    <Card title="AI access" right={<span className="badge">all devices</span>}>
+      <p className="hint" style={{ marginTop: 0 }}>
+        Lets an AI chat app or agent (Open WebUI, Claude, your own code) <b>read</b> this dashboard: live stats, history,
+        processes, fans, alerts and the activity log. It can't change anything. It uses MCP (Streamable HTTP) with a token.
+      </p>
+      <div className="field">Status <span className={`chip ${info?.enabled ? 'ok' : 'off'}`}>{info?.enabled ? 'On' : 'Off'}</span></div>
+      {info?.enabled && <div className="field">Token made <span>{info.created ? dateTime(info.created) : '?'} · last used {info.lastUsed ? dateTime(info.lastUsed) : 'not since restart'}</span></div>}
+      <p className="hint">Server URL (type: MCP Streamable HTTP, auth: Bearer token)</p>
+      <FixBox command={url} />
+      <div className="row">
+        <button className="primary small" onClick={create}>{info?.enabled ? 'New token' : 'Turn on (make token)'}</button>
+        {info?.enabled && <button className="small danger" onClick={off}>Turn off</button>}
+      </div>
+      <Err msg={err} />
+      {token && (
+        <div>
+          <p className="hint"><b>Your token.</b> Paste it in the AI app's MCP settings as the Bearer token. It is shown only now.</p>
+          <FixBox command={token} />
         </div>
       )}
     </Card>

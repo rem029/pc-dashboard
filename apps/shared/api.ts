@@ -23,3 +23,6 @@ export type AuditRow = { ts: number; who: string | null; event: string; detail: 
 
 export type HistoryReply = Sample[];                                                   // GET /api/history (minute rows are averages)
 export type CommandReply<T = unknown> = { result: T };                                 // POST /api/agents/:id/command
+
+export type McpInfo = { enabled: boolean; created: number | null; lastUsed: number | null }; // GET /api/mcp (AI access)
+export type McpToken = { token: string };                                              // POST /api/mcp/token (shown once)
