@@ -2,12 +2,13 @@
 // the channel set in Settings → Updates (stable = plain vX.Y.Z only, beta = pre-releases too).
 // Nothing is installed from here: the user presses Update per PC, and that PC's agent runs install.sh.
 // Browsers get { type: 'updates', available } (red dot on Settings).
-import { readFileSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { logger } from '../../shared/log.ts';
 import { REPO, TAG_RE, compareVersions, type Release, type UpdatesReply } from '../../shared/updates.ts';
 import { core } from './settings.ts';
-import { ROOT } from './env.ts';
+import { ROOT, DB_PATH } from './env.ts';
+import { db } from './db.ts';
 import { toBrowsers } from './agents.ts';
 
 const log = logger('updates');
@@ -26,10 +27,19 @@ export function latest(): Release | null {
 }
 
 // Newer than core's own version = the red dot (agents are compared on the page).
+// A copy of the database before every update or going back, so an older version can never cost the data.
+// One file, replaced each time (VACUUM INTO = consistent copy while the dashboard runs, ~1 s for 60 MB).
+export const BACKUP = `${DB_PATH}.before-update`;
+export function backupDb() {
+  rmSync(BACKUP, { force: true });
+  db.exec(`VACUUM INTO '${BACKUP.replaceAll("'", "''")}'`);
+  log.info(`database copied to ${BACKUP}`);
+}
+
 export const available = () => { const l = latest(); return !!l && compareVersions(l.version, CORE_VERSION) > 0; };
 
 export function updatesReply(): UpdatesReply {
-  return { coreVersion: CORE_VERSION, channel: channel(), checkOn: !!core('updates').check, checkedAt, error, latest: latest() };
+  return { coreVersion: CORE_VERSION, backupPath: BACKUP, channel: channel(), checkOn: !!core('updates').check, checkedAt, error, latest: latest() };
 }
 
 export async function check(): Promise<UpdatesReply> {
