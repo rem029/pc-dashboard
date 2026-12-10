@@ -4,6 +4,22 @@ A self-hosted web dashboard for your Linux PC, made for your phone: live stats a
 a task manager, a terminal, quick actions and remote control (screen, touch, keyboard, clipboard).
 It listens on `127.0.0.1` only; reach it from your other devices through [Tailscale](https://tailscale.com).
 
+## Alerts and notifications
+Set rules on the **Alerts** page, e.g. "CPU above 90 °C for 30 s" or "PC offline". When a rule fires you get:
+- **Browser**: a pop-up in open dashboard pages, plus **push notifications** on your phone or PC even when the page is closed
+  (turn them on per device on the Alerts page; on iPhone, add the dashboard to the Home Screen first).
+- **Email** through your own SMTP server (Settings → Email (SMTP), with a Test button).
+
+Quiet hours (Settings → Alerts: quiet hours) hold notifications back at night. Every alert is kept in the Alerts page history.
+
+## AI access (MCP)
+The dashboard has a read-only [MCP](https://modelcontextprotocol.io) server, so an AI assistant (Open WebUI, Claude, etc.)
+can answer questions like "why is my PC loud?" from live data. Create a token in **Settings → AI access**, then add
+`https://<pc-name>.<your-tailnet>.ts.net:8300/mcp` with that token (Bearer) as an MCP server (Streamable HTTP) in your AI app.
+
+Tools: `list_pcs`, `get_stats`, `get_history`, `get_processes`, `get_fans`, `get_alerts`, `get_activity_log`.
+It can only read: it can't change fans, end processes or run anything. Every tool call is written to the activity log.
+
 ## Requirements
 - **Linux with systemd** (installs as systemd user services, no sudo) on x86-64.
 - **Node.js 24 or newer**, e.g. with [nvm](https://github.com/nvm-sh/nvm): `nvm install --lts`.
