@@ -1,6 +1,6 @@
 {
   "name": "pc-dashboard",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "private": true,
   "type": "module",
   "description": "Self-built PC dashboard: stats, fans, terminal, actions, remote (tailnet only)",
