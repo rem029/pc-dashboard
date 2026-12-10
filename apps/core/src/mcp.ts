@@ -17,6 +17,7 @@ import { listRegistered } from './registry.ts';
 import { history } from './history.ts';
 import { firingList, getRules, readLog } from './alerts.ts';
 import { audit, readAudit } from './audit.ts';
+import { mergeSpecs, type AllSpecEdits } from '../../shared/specs.ts';
 import { readBody } from './http.ts';
 
 const log = logger('mcp');
@@ -113,14 +114,15 @@ const PC_ARG = { pc: { type: 'string', description: 'PC id from list_pcs. Option
 const TOOLS: Tool[] = [
   {
     name: 'list_pcs',
-    description: 'List the PCs this dashboard watches: id, name, online or not, OS, agent version, last seen.',
+    description: 'List the PCs this dashboard watches: id, name, online or not, OS, agent version, last seen, and specs (processor, graphics card, motherboard, memory, drives, ...) when online.',
     inputSchema: { type: 'object', properties: {} },
     run: () => {
       const online = new Map(agentList().map((a) => [a.id, a]));
       const reg = listRegistered();
       const rows = reg.map((r) => ({ id: r.id, name: r.name, online: online.has(r.id), os: online.get(r.id)?.os ?? null, version: online.get(r.id)?.version ?? null, lastSeen: r.last_seen && new Date(r.last_seen).toISOString() }));
       for (const a of online.values()) if (!reg.some((r) => r.id === a.id)) rows.push({ id: a.id, name: a.id, online: true, os: a.os, version: a.version, lastSeen: new Date().toISOString() });
-      return rows;
+      const edits: AllSpecEdits = getJSON('ui.specs') ?? {};
+      return rows.map((r) => ({ ...r, specs: mergeSpecs(online.get(r.id)?.specs, edits[r.id]).map((s) => `${s.label}: ${s.value}`) }));
     },
   },
   {

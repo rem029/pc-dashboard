@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { logger } from '../../shared/log.ts';
 import { PROTOCOL_VERSION, type Hello } from '../../shared/protocol.ts';
 import type { AgentModule } from './modules/types.ts';
-import { sensors, readSample, sensorLabels } from './modules/sensors/index.ts';
+import { sensors, reader } from './modules/sensors/index.ts';
 import { fans, initFans, fanSummary } from './modules/fans/index.ts';
 import { processes } from './modules/processes/index.ts';
 import { terminalModule } from './modules/terminal/index.ts';
@@ -32,7 +32,8 @@ function sayHello() {
   const hello: Hello = {
     protocol: PROTOCOL_VERSION, os: platform(), version: VERSION,
     modules: MODULES.map((m) => ({ id: m.id, title: m.title, available: m.available(), settings: m.settings ?? null })),
-    labels: sensorLabels(),
+    labels: reader.sensorLabels(),
+    specs: reader.readSpecs(),
     settings: currentSettings(),
   };
   conn.send('hello', hello);
@@ -53,9 +54,9 @@ async function handle(type: string, payload: any): Promise<unknown> {
 
 // Sampling + fan loop run even when core is offline (fans must keep working).
 initFans();
-readSample(); // first call primes CPU % and CPU W
+reader.readSample(); // first call primes CPU % and CPU W
 setInterval(() => {
-  const s = { ...readSample(), fanCtl: {} };
+  const s = { ...reader.readSample(), fanCtl: {} };
   for (const m of MODULES) {
     try { m.tick?.(s); } catch (e) { log.error(`${m.id} tick failed`, e); }
   }

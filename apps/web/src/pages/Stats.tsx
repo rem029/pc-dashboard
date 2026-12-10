@@ -1,4 +1,4 @@
-// Stats page: blocks (CPU, GPU, memory, power, drives, fans, top processes, history) placed by the device's layout (statsLayout.ts).
+// Stats page: blocks (CPU, GPU, memory, power, drives, fans, top processes, history, PC specs) placed by the device's layout (statsLayout.ts).
 import { useEffect, useMemo, useState } from 'react';
 import type { Sample } from '../../../shared/protocol.ts';
 import type { HistoryReply } from '../../../shared/api.ts';
@@ -11,6 +11,7 @@ import { LineChart } from '../LineChart.tsx';
 import { setView, useLayout, useView } from '../prefs.ts';
 import { BLOCKS, cleanLayout, flexFor, type BlockId, type Layout } from '../statsLayout.ts';
 import { CellBar, EditBar, HiddenTray, RowTools, SepEdit, useLayoutDrag } from './StatsLayoutEdit.tsx';
+import { SpecsCard } from './Specs.tsx';
 import { coresHint, groupProcs, withAppNames } from './procs.ts';
 import type { Page } from '../App.tsx';
 
@@ -85,6 +86,7 @@ function Block({ id, go }: { id: BlockId; go: (p: Page) => void }) {
       </Card>
     );
     case 'history': return <History />;
+    case 'specs': return <SpecsCard />;
   }
   if (!sample) return <div className="card tile"><span className="k">{BLOCKS[id]}</span><p className="dim">Waiting for the first reading…</p></div>;
   switch (id) {
@@ -97,6 +99,12 @@ function Block({ id, go }: { id: BlockId; go: (p: Page) => void }) {
 }
 
 // ---------- tiles ----------
+// The part's name under a tile's title (from the PC specs).
+function PartName({ id }: { id: string }) {
+  const name = useApp().specs.find((r) => r.key === id)?.value;
+  return name ? <div className="part" title={name}>{name}</div> : null;
+}
+
 const maxSeen: Record<string, number> = {}; // highest value seen this session, for bars without a known maximum
 const seen = (key: string, v: number | null | undefined, floor: number) => (maxSeen[key] = Math.max(maxSeen[key] ?? 0, v ?? 0, floor));
 
@@ -104,6 +112,7 @@ function CpuTile({ s }: { s: Sample }) {
   return (
     <div className="card tile">
       <div className="top"><span className="k">Processor</span><TempChip v={s.cpu.temp} lim={LIMITS.cpu} /></div>
+      <PartName id="cpu" />
       <div className="v">{n0(s.cpu.usage)}<small>% busy</small></div>
       <Bar pct={s.cpu.usage} cls={usageLevel(s.cpu.usage)} />
       <Kv rows={[['Temperature', `${n0(s.cpu.temp)} °C`], ['Fastest core', `${ghz(s.cpu.mhz)} GHz`], ['Power', `${n0(s.cpu.watts)} W`]]} />
@@ -117,6 +126,7 @@ function GpuTile({ s }: { s: Sample }) {
   return (
     <div className="card tile">
       <div className="top"><span className="k">Graphics</span><TempChip v={g.junction} lim={LIMITS.gpuJunction} /></div>
+      <PartName id="gpu" />
       <div className="v">{n0(g.usage)}<small>% busy</small></div>
       <Bar pct={g.usage} cls={usageLevel(g.usage)} />
       <Kv rows={[['Hotspot', `${n0(g.junction)} °C`], ['Edge', `${n0(g.edge)} °C`], ['Clock', `${ghz(g.mhz)} GHz`], ['Power', `${n0(g.watts)} W`]]} />
@@ -132,6 +142,7 @@ function MemTile({ s }: { s: Sample }) {
   return (
     <div className="card tile">
       <div className="top"><span className="k">Memory</span><span className={`chip ${memChip}`}>{n0(memPct)}% used</span></div>
+      <PartName id="ram" />
       <div className="v">{n1(m.usedGb)}<small>/ {n0(m.totalGb)} GB</small></div>
       <Bar pct={memPct} cls={usageLevel(memPct)} />
       <Kv rows={[['Free', `${n1(m.totalGb - m.usedGb)} GB`], ...(g ? [['Video memory', `${n1(g.vramUsedGb)} / ${n0(g.vramTotalGb)} GB`] as [string, string]] : [])]} />

@@ -32,7 +32,7 @@ export const lastSample = (agentId: string): Sample | null => agents.get(agentId
 
 // What browsers see about each agent.
 export const agentList = (): AgentSummary[] => [...agents.entries()].map(([id, a]) => ({
-  id, os: a.hello.os, version: a.hello.version, labels: a.hello.labels,
+  id, os: a.hello.os, version: a.hello.version, labels: a.hello.labels, specs: a.hello.specs ?? [],
   modules: a.hello.modules.map((m) => ({ id: m.id, title: m.title, available: m.available })),
 }));
 

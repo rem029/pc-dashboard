@@ -17,7 +17,7 @@ const CPU_TEMP = (() => {
 })();
 
 // ---------- NVMe drives: id from the model name, so it stays the same across boots ----------
-const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+export const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
 function findDrives() {
   const out: { id: string; label: string; temp: string | null }[] = [];
   for (const n of list('/sys/class/nvme')) {
