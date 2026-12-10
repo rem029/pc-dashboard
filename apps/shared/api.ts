@@ -2,7 +2,7 @@
 import type { Availability, Sample } from './protocol.ts';
 import type { Section, Values } from './settings.ts';
 
-export type AuthState = { loggedIn: boolean; setup: boolean; minPassword: number };   // GET /api/auth
+export type AuthState = { loggedIn: boolean; setup: boolean; minPassword: number; dev: boolean };   // GET /api/auth
 export type Ok = { ok: true };                                                         // login, setup, logout, password, ...
 
 export type AgentSummary = {                                                           // GET /api/agents, WS {type:'agents'}

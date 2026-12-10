@@ -12,7 +12,7 @@
     "poc:terminal": "node poc/terminal.ts",
     "poc:core": "node poc/core.ts",
     "poc:agent": "node poc/agent.ts",
-    "dev:core": "node --env-file=$HOME/.config/pc-dashboard/dev.env apps/core/src/main.ts",
+    "dev:core": "NODE_ENV=development node --env-file=$HOME/.config/pc-dashboard/dev.env apps/core/src/main.ts",
     "dev:agent": "node --env-file=$HOME/.config/pc-dashboard/dev.env apps/agent/src/main.ts",
     "dev": "scripts/dev.sh",
     "check": "tsc -p . --noEmit && tsc -p apps/web --noEmit",

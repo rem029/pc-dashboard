@@ -64,6 +64,8 @@ input[type=range] { padding: 0; accent-color: var(--sky); border: 0; background:
 header { display: flex; gap: 10px; align-items: center; padding: 12px; border-bottom: var(--bw) solid var(--border); background: var(--card); flex-wrap: wrap; }
 .brand { font-weight: 700; font-size: 18px; text-transform: uppercase; padding: 2px 8px; background: var(--sky); color: var(--on-accent); border: var(--bw) solid var(--border); border-radius: var(--r); box-shadow: 3px 3px 0 var(--border); }
 header .grow { flex: 1; }
+/* development copy marker (dashed, so it isn't read as a status chip); #login h1 span = login page title */
+.dev-badge, #login h1 span.dev-badge { font: 700 13px 'Space Grotesk', system-ui, sans-serif; letter-spacing: .08em; padding: 3px 8px; margin-left: 8px; vertical-align: middle; color: #111; background: var(--yellow); border: var(--bw) dashed #111; border-radius: var(--r); box-shadow: none; }
 .chip { display: inline-flex; align-items: center; gap: 6px; font: 700 11px/1 'Space Grotesk', sans-serif; letter-spacing: .08em; text-transform: uppercase;
   border: var(--bw) solid var(--border); border-radius: 999px; padding: 4px 9px; background: var(--card2); white-space: nowrap; }
 .chip.ok { background: var(--green); color: #111; }

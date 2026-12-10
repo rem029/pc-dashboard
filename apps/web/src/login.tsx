@@ -19,12 +19,15 @@ function Login() {
   const [pw, setPw] = useState('');
   const [pw2, setPw2] = useState('');
   const [err, setErr] = useState('');
+  const [dev, setDev] = useState(false);
 
   useEffect(() => {
     fetch('/api/auth').then((r) => r.json()).then((a: AuthState) => {
       if (a.loggedIn) return location.replace(nextPage());
       setSetup(a.setup);
       setMinLen(a.minPassword);
+      setDev(a.dev);
+      if (a.dev) document.title = `DEV · ${document.title}`;
     });
   }, []);
 
@@ -42,7 +45,7 @@ function Login() {
 
   return (
     <form id="login" onSubmit={submit}>
-      <h1>PC <span>Dash</span></h1>
+      <h1>PC <span>Dash</span>{dev && <span className="dev-badge">DEV :{location.port || 443}</span>}</h1>
       <div className="card">
         {setup && <p className="hint" style={{ margin: 0 }}>First visit: create the password for this dashboard. You can change it later in Settings.</p>}
         <label className="field"><b style={{ fontWeight: 600 }}>{setup ? 'New password' : 'Password'}</b>

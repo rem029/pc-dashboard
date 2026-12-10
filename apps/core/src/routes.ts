@@ -11,6 +11,7 @@ import { maskSecrets } from '../../shared/settings.ts';
 import { agentList, agentSections, command, saveAgentSettings, disconnectAgent } from './agents.ts';
 import { listRegistered, registerAgent, removeAgent } from './registry.ts';
 import { history } from './history.ts';
+import { DEV } from './env.ts';
 import { getRules, saveRules, firingList, readLog, sendTest, sendTestEmail } from './alerts.ts';
 import { STARTER_RULES, type AlertsReply, type PushReply } from '../../shared/alerts.ts';
 import { listSubs, publicKey, push, removeSub, subscribe } from './push.ts';
@@ -29,7 +30,7 @@ const str = (v: unknown, what: string) => {
 
 const ROUTES: Route[] = [
   // ---------- login ----------
-  { method: 'GET', path: /^\/api\/auth$/, public: true, run: ({ req }): AuthState => ({ loggedIn: loggedIn(req), setup: !hasPassword(), minPassword: MIN_PASSWORD }) },
+  { method: 'GET', path: /^\/api\/auth$/, public: true, run: ({ req }): AuthState => ({ loggedIn: loggedIn(req), setup: !hasPassword(), minPassword: MIN_PASSWORD, dev: DEV }) },
   {
     method: 'POST', path: /^\/api\/login$/, public: true, run: async ({ req, res }) => {
       if (!hasPassword()) throw new HttpError(409, 'no password yet, create one first');
