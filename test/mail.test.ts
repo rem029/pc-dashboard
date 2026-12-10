@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { maskSecrets, validateSection, SECRET_SET, type Section } from '../apps/shared/settings.ts';
-process.env.DB_PATH = '/tmp/pc-dashboard-test.db';
+process.env.DB_PATH = '/tmp/pc-dashboard-test-mail.db';
 const { allowed } = await import('../apps/core/src/mail.ts');
 
 const s: Section = { id: 'm', title: 'M', fields: [
