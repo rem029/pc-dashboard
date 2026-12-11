@@ -58,7 +58,7 @@ Full plan + decisions: `~/.plans/pc-web-dashboard.md` (read it first). PC contex
 - Bootstrap env (no password!): `~/.config/pc-dashboard/dev.env` (mode 600): `AGENT_TOKEN`, `ALLOW_ORIGIN`, `CORE_URL`. `LOG_LEVEL=debug` (or `DEBUG=1`) logs messages.
 - Local http://127.0.0.1:8300, tailnet https://bazzite-desktop.tailbebe9d.ts.net:8300 (`tailscale serve --bg --https=8300 http://127.0.0.1:8300`).
 - Test without touching the real DB/fans: copy the DB (`VACUUM INTO`), `PORT=8399 DB_PATH=<copy> AGENT_TOKEN=x node apps/core/src/main.ts` + `CORE_URL=ws://127.0.0.1:8399/agent AGENT_TOKEN=x AGENT_FANS_READONLY=1 node apps/agent/src/main.ts`; kill both by PID.
-- Screenshots without installing a browser: `playwright-core` in `/tmp/pwc` + `executablePath: /var/lib/flatpak/app/com.google.Chrome/current/active/files/extra/chrome`, args `--headless=new --no-sandbox`.
+- **Browser tests and screenshots: Playwright** (dev dependency, user's choice 2026-12-11), always headless, never the user's own Chrome: `import { chromium } from 'playwright'`, `chromium.launch()`. Once per PC / after a Playwright update: `npx playwright install chromium`. Test against a separate copy (DB copy + own port, see above), check 1280, 390 and 320 px wide. Not in the release tarball (pruned).
 - Memory (2026-12-06): core ~96 MB, agent ~94 MB RSS. Bare Node 26 = 52 MB, running `.ts` directly adds ~14 MB (type stripper); V8 heap flags save only ~2 MB. Fix = ship built `.js` in the release (phase 6).
 
 ## Next
