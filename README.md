@@ -17,7 +17,7 @@ The dashboard has a read-only [MCP](https://modelcontextprotocol.io) server, so 
 can answer questions like "why is my PC loud?" from live data. Create a token in **Settings → AI access**, then add
 `https://<pc-name>.<your-tailnet>.ts.net:8300/mcp` with that token (Bearer) as an MCP server (Streamable HTTP) in your AI app.
 
-Tools: `list_pcs`, `get_stats`, `get_history`, `get_processes`, `get_fans`, `get_alerts`, `get_activity_log`.
+Tools: `list_pcs`, `get_specs`, `get_stats`, `get_history`, `get_processes`, `get_fans`, `get_alerts`, `get_activity_log`.
 It can only read: it can't change fans, end processes or run anything. Every tool call is written to the activity log.
 
 ## Requirements
