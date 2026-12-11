@@ -20,6 +20,8 @@ import { backupDb, check, latest, settingsChanged, updatesReply } from './update
 import { compareVersions, type UpdateStarted } from '../../shared/updates.ts';
 import { clearNetLog, readNetLog } from './netlog.ts';
 import type { NetLogReply } from '../../shared/network.ts';
+import { deleteRun, getRun, listRuns } from './stress.ts';
+import type { StressRun, StressRunInfo } from '../../shared/stress.ts';
 
 type Ctx = { req: IncomingMessage; res: ServerResponse; url: URL; params: string[] };
 type Route = { method: string; path: RegExp; public?: boolean; run: (c: Ctx) => Promise<unknown> | unknown };
@@ -220,6 +222,37 @@ const ROUTES: Route[] = [
       const cleared = clearNetLog(agent);
       audit('web', 'network.log_cleared', `${agent} (${cleared} rows)`);
       return { cleared };
+    },
+  },
+
+  // ---------- stress tests ----------
+  {
+    method: 'GET', path: /^\/api\/stress$/, run: ({ url }): StressRunInfo[] => {
+      const agent = url.searchParams.get('agent')?.trim() ?? '';
+      if (!agent) throw new HttpError(400, 'agent missing');
+      return listRuns(agent);
+    },
+  },
+  {
+    method: 'GET', path: /^\/api\/stress\/run$/, run: ({ url }): StressRun => {
+      const agent = url.searchParams.get('agent')?.trim() ?? '';
+      const id = url.searchParams.get('id')?.trim() ?? '';
+      if (!agent) throw new HttpError(400, 'agent missing');
+      if (!id) throw new HttpError(400, 'id missing');
+      const run = getRun(agent, id);
+      if (!run) throw new HttpError(404, 'stress run not found');
+      return run;
+    },
+  },
+  {
+    method: 'DELETE', path: /^\/api\/stress\/run$/, run: ({ url }) => {
+      const agent = url.searchParams.get('agent')?.trim() ?? '';
+      const id = url.searchParams.get('id')?.trim() ?? '';
+      if (!agent) throw new HttpError(400, 'agent missing');
+      if (!id) throw new HttpError(400, 'id missing');
+      if (!deleteRun(agent, id)) throw new HttpError(404, 'stress run not found');
+      audit('web', 'stress.delete', `${agent} ${id}`);
+      return ok;
     },
   },
 

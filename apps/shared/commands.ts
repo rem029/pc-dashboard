@@ -2,6 +2,7 @@
 // Types only. The agent returns these, the web UI reads them, `npm run check` keeps both in step.
 import type { Availability, BrowserCommand } from './protocol.ts';
 import type { NetworkState } from './network.ts';
+import type { StressRunInfo, StressState } from './stress.ts';
 import type { UpdateInfo } from './updates.ts';
 
 // ---------- fans ----------
@@ -74,6 +75,9 @@ export type CommandResults = AllCommands<{
   'processes.list': ProcessList;
   'processes.end': string;
   'network.state': NetworkState;
+  'stress.state': StressState;
+  'stress.start': StressRunInfo;
+  'stress.stop': StressState;
   'actions.list': ActionInfo[];
   'actions.run': string;
   'update.info': UpdateInfo;

@@ -177,6 +177,10 @@ function startTest(fan: string) {
   });
 }
 
+export function fanJobRunning(): boolean {
+  return job !== null;
+}
+
 export function fanSummary(): Record<string, number> {
   return Object.fromEntries(Object.entries(duty).map(([f, d]) => [f, Math.round(d)]));
 }
