@@ -16,6 +16,7 @@ import { onBrowserSocket } from './browsers.ts';
 import { rollup, prune } from './history.ts';
 import { startAlerts } from './alerts.ts';
 import { startUpdateChecks } from './updates.ts';
+import { pruneNetLog, startNetLog } from './netlog.ts';
 import { api } from './routes.ts';
 import { serveStatic } from './static.ts';
 import { mcp } from './mcp.ts';
@@ -55,10 +56,11 @@ server.on('upgrade', (req, sock, head) => {
 // Background jobs: minute averages every minute, pruning every 10 minutes.
 const safely = (name: string, fn: () => void) => () => { try { fn(); } catch (e) { log.error(`${name} failed`, e); } };
 setInterval(safely('rollup', rollup), 60e3);
-setInterval(safely('prune', () => { prune(); pruneSessions(); }), 10 * 60e3);
+setInterval(safely('prune', () => { prune(); pruneSessions(); pruneNetLog(); }), 10 * 60e3);
 safely('rollup', rollup)();
 startAlerts();
 startUpdateChecks();
+startNetLog();
 
 server.listen(PORT, HOST, () => log.info(`core on http://${HOST}:${PORT}`));
 

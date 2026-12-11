@@ -45,6 +45,28 @@ const MIGRATIONS: ((db: DatabaseSync) => void)[] = [
   (db) => db.exec(`
     CREATE TABLE push_subs (id INTEGER PRIMARY KEY, endpoint TEXT NOT NULL UNIQUE, p256dh TEXT NOT NULL, auth TEXT NOT NULL,
       label TEXT NOT NULL, created INTEGER NOT NULL, last_ts INTEGER, last_result TEXT);`),
+  // 7: optional per-day network log (netlog.ts): which app talked to which address
+  (db) => db.exec(`
+    CREATE TABLE net_log (
+      id INTEGER PRIMARY KEY,
+      agent TEXT NOT NULL,
+      day TEXT NOT NULL,
+      app TEXT NOT NULL,
+      proto TEXT NOT NULL,
+      dir TEXT NOT NULL,
+      address TEXT NOT NULL,
+      port INTEGER NOT NULL,
+      kind TEXT NOT NULL,
+      first_ts INTEGER NOT NULL,
+      last_ts INTEGER NOT NULL,
+      times INTEGER NOT NULL,
+      down INTEGER NULL,
+      up INTEGER NULL,
+      is_new INTEGER NOT NULL,
+      UNIQUE (agent, day, app, proto, dir, address, port)
+    );
+    CREATE INDEX net_log_agent_last ON net_log (agent, last_ts);
+    CREATE INDEX net_log_agent_app_addr ON net_log (agent, app, address);`),
 ];
 
 export function openDb(path = DB_PATH): DatabaseSync {
