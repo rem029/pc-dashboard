@@ -1,0 +1,18 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "rem029"
+            }
+        ],
+        "Category": "System Information",
+        "Description": "Read-only live PC stats, fans, drives and alerts from PC Dashboard",
+        "Icon": "utilities-system-monitor",
+        "Id": "io.github.rem029.pcdashboard",
+        "Name": "PC Dashboard",
+        "Version": "0.1",
+        "Website": "https://github.com/rem029/pc-dashboard"
+    },
+    "KPackageStructure": "Plasma/Applet",
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

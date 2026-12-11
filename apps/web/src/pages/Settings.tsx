@@ -422,7 +422,8 @@ function DesktopWidget() {
   return (
     <Fold id="widget" title="Desktop widget" right={info ? <OnOff on={info.enabled} /> : err && <span className="chip off">couldn't check</span>}>
       <p className="hint">
-        Shows this dashboard on a KDE Plasma desktop without a browser. The key can only read live numbers, never change anything.
+        Shows this dashboard on a KDE Plasma desktop without a browser. The key can only read live numbers, never change anything.{' '}
+        <a href="https://github.com/rem029/pc-dashboard/tree/main/packaging/plasma" target="_blank" rel="noreferrer">How to install the widget</a>
       </p>
       {info?.enabled && <div className="field">Key made <span>{info.created ? dateTime(info.created) : '?'} · last used {info.lastUsed ? dateTime(info.lastUsed) : 'not since restart'}</span></div>}
       <p className="hint">Dashboard address</p>
