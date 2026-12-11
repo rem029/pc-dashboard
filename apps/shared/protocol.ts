@@ -45,12 +45,13 @@ export type Hello = {
 export const BROWSER_COMMANDS = [
   'fans.state', 'fans.setConfig', 'fans.calibrate', 'fans.calibrateStop', 'fans.test',
   'processes.list', 'processes.end',
+  'network.state',
   'actions.list', 'actions.run',
   'update.info',
 ] as const;
 export type BrowserCommand = (typeof BROWSER_COMMANDS)[number];
 // Read-only commands: not written to the audit log.
-export const QUIET_COMMANDS: readonly string[] = ['fans.state', 'processes.list', 'actions.list', 'update.info'];
+export const QUIET_COMMANDS: readonly string[] = ['fans.state', 'processes.list', 'network.state', 'actions.list', 'update.info'];
 // update.run is not here: core sends it itself (POST /api/updates/run), with the tag from its own release check.
 
 // Remote video quality presets, picked per screen on each viewing device (bad network = pick a lower one).

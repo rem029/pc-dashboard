@@ -18,6 +18,8 @@ import { listSubs, publicKey, push, removeSub, subscribe } from './push.ts';
 import { mcpInfo, newMcpToken, removeMcpToken } from './mcp.ts';
 import { backupDb, check, latest, settingsChanged, updatesReply } from './updates.ts';
 import { compareVersions, type UpdateStarted } from '../../shared/updates.ts';
+import { clearNetLog, readNetLog } from './netlog.ts';
+import type { NetLogReply } from '../../shared/network.ts';
 
 type Ctx = { req: IncomingMessage; res: ServerResponse; url: URL; params: string[] };
 type Route = { method: string; path: RegExp; public?: boolean; run: (c: Ctx) => Promise<unknown> | unknown };
@@ -194,6 +196,32 @@ const ROUTES: Route[] = [
 
   // ---------- audit log ----------
   { method: 'GET', path: /^\/api\/audit$/, run: ({ url }): AuditRow[] => readAudit(Number(url.searchParams.get('limit') ?? 200) || 200, url.searchParams.get('q') ?? '') },
+
+  // ---------- network log ----------
+  {
+    method: 'GET', path: /^\/api\/netlog$/, run: ({ url }): NetLogReply => {
+      const agent = url.searchParams.get('agent')?.trim() ?? '';
+      if (!agent) throw new HttpError(400, 'agent missing');
+      const dirRaw = url.searchParams.get('dir') ?? '';
+      if (dirRaw !== '' && dirRaw !== 'in' && dirRaw !== 'out') throw new HttpError(400, 'dir must be in or out');
+      const limitRaw = url.searchParams.get('limit');
+      return readNetLog(agent, {
+        q: url.searchParams.get('q') ?? '',
+        dir: dirRaw || undefined,
+        onlyNew: url.searchParams.get('new') === '1',
+        limit: limitRaw !== null && limitRaw !== '' ? Number(limitRaw) : undefined,
+      });
+    },
+  },
+  {
+    method: 'DELETE', path: /^\/api\/netlog$/, run: ({ url }) => {
+      const agent = url.searchParams.get('agent')?.trim() ?? '';
+      if (!agent) throw new HttpError(400, 'agent missing');
+      const cleared = clearNetLog(agent);
+      audit('web', 'network.log_cleared', `${agent} (${cleared} rows)`);
+      return { cleared };
+    },
+  },
 
   // ---------- agents ----------
   { method: 'GET', path: /^\/api\/agents$/, run: () => agentList() },

@@ -7,6 +7,18 @@ export const ghz = (mhz: N) => (mhz ? (mhz / 1000).toFixed(2) : '–');
 export const pct = (v: N) => (v == null ? '–' : `${Math.round(v)}%`);
 export const mb = (v: number) => (v >= 1024 ? `${(v / 1024).toFixed(1)} GB` : `${v} MB`);
 
+const KB = 1024;
+const MB = KB * 1024;
+const GB = MB * 1024;
+export function bytes(v: N): string {
+  if (v == null || Number.isNaN(v)) return '–';
+  if (v >= GB) return `${(v / GB).toFixed(1)} GB`;
+  if (v >= MB) return `${(v / MB).toFixed(1)} MB`;
+  if (v >= KB) return `${Math.round(v / KB)} KB`;
+  return `${Math.round(v)} B`;
+}
+export const speed = (v: N): string => (v == null || Number.isNaN(v) ? '–' : `${bytes(v)}/s`);
+
 export type Level = 'cool' | 'warm' | 'hot' | 'off';
 export type Limits = [warm: number, hot: number]; // °C
 export const LIMITS: Record<'cpu' | 'gpuJunction' | 'gpuEdge' | 'nvme', Limits> = {

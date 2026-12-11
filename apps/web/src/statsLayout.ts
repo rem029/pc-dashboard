@@ -9,6 +9,7 @@ export const BLOCKS = {
   drives: 'Storage temps',
   fans: 'Fans',
   procs: 'Top processes',
+  net: 'Network',
   history: 'History charts',
 } as const;
 export type BlockId = keyof typeof BLOCKS;
@@ -25,7 +26,7 @@ export type Layout = Row[];
 export const DEFAULT_LAYOUT: Layout = [
   { type: 'row', items: (['cpu', 'gpu', 'mem', 'power', 'drives'] as const).map((id) => ({ id, w: 'auto' })) },
   { type: 'row', items: [{ id: 'history', w: '1' }] },
-  { type: 'row', items: [{ id: 'fans', w: 'auto' }, { id: 'procs', w: 'auto' }] },
+  { type: 'row', items: [{ id: 'fans', w: 'auto' }, { id: 'procs', w: 'auto' }, { id: 'net', w: 'auto' }] },
 ];
 
 export const isBlock = (id: unknown): id is BlockId => typeof id === 'string' && Object.hasOwn(BLOCKS, id);

@@ -31,6 +31,16 @@ export const CORE_SECTIONS: Section[] = [
     ],
   },
   {
+    id: 'network', title: 'Network log', fields: [
+      {
+        key: 'enabled', label: 'Keep a network log',
+        help: 'Writes down which app talked to which address. That is close to a browsing history, so it is off until you turn it on. It is stored only on the PC this dashboard runs on. Turning it off keeps what is already there until it expires or you clear it (Network → Log).',
+        type: 'bool', default: false,
+      },
+      { key: 'days', label: 'Keep it for', type: 'int', min: 1, max: 90, unit: 'days', default: 7 },
+    ],
+  },
+  {
     id: 'alerts', title: 'Alerts: quiet hours',
     help: 'During quiet hours alerts are only logged and shown in open pages: no notifications, no emails. Rules marked "Ignore quiet hours" still come through. Times are the clock of the PC this dashboard runs on.',
     fields: [
@@ -89,7 +99,7 @@ const coreSection = (id: string) => {
 };
 
 // Current values of a core section (defaults for anything not saved).
-export function core(id: 'auth' | 'history' | 'terminal' | 'processes' | 'alerts' | 'email' | 'updates'): Values {
+export function core(id: 'auth' | 'history' | 'terminal' | 'processes' | 'network' | 'alerts' | 'email' | 'updates'): Values {
   return withDefaults(coreSection(id), getJSON(`core:${id}`));
 }
 export const coreSectionById = (id: string) => coreSection(id);

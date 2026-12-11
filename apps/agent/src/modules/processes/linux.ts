@@ -49,6 +49,17 @@ function appName(name: string, argv: string[]): string {
   return dir ?? base;
 }
 
+export function appOf(pid: number): string {
+  try {
+    const name = readFileSync(`/proc/${pid}/comm`, 'utf8').replace(/\n$/, '');
+    let argv: string[] = [];
+    try { argv = readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0').filter(Boolean); } catch {}
+    return appName(name, argv);
+  } catch {
+    return '';
+  }
+}
+
 // Ending these would crash the desktop session or the audio; the UI hides "End" for them too.
 export const PROTECTED = new Set(['systemd', 'kwin_wayland', 'plasmashell', 'Xwayland', 'ksmserver', 'kded6', 'pipewire', 'pipewire-pulse',
   'wireplumber', 'dbus-broker', 'dbus-broker-lau', 'xdg-desktop-por', 'polkit-kde-auth', 'tmux: server']);

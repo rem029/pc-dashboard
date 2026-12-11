@@ -1,4 +1,4 @@
-// Stats page: blocks (CPU, GPU, memory, power, drives, fans, top processes, history) placed by the device's layout (statsLayout.ts).
+// Stats page: blocks (CPU, GPU, memory, power, drives, fans, top processes, network, history) placed by the device's layout (statsLayout.ts).
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import type { Sample } from '../../../shared/protocol.ts';
 import { cleanValues } from '../../../shared/specs.ts';
@@ -13,6 +13,7 @@ import { LineChart } from '../LineChart.tsx';
 import { setView, useLayout, useView } from '../prefs.ts';
 import { BLOCKS, cleanLayout, flexFor, type BlockId, type Layout } from '../statsLayout.ts';
 import { CellBar, EditBar, HiddenTray, RowTools, SepEdit, useLayoutDrag } from './StatsLayoutEdit.tsx';
+import { NetCard } from './NetCard.tsx';
 import { TileNames } from './Specs.tsx';
 import { coresHint, groupProcs, withAppNames } from './procs.ts';
 import type { Page } from '../App.tsx';
@@ -87,7 +88,7 @@ export function Stats({ go }: { go: (p: Page) => void }) {
   );
 }
 
-// Blocks greyed out when the data is old (processes and history load on their own).
+// Blocks greyed out when the data is old (processes, network and history load on their own).
 const STALE_GREY = new Set<BlockId>(['cpu', 'gpu', 'mem', 'power', 'drives', 'fans']);
 
 function Block({ id, go }: { id: BlockId; go: (p: Page) => void }) {
@@ -99,6 +100,7 @@ function Block({ id, go }: { id: BlockId; go: (p: Page) => void }) {
         <TopProcs />
       </Card>
     );
+    case 'net': return <NetCard open={() => go('network')} />;
     case 'history': return <History />;
   }
   if (!sample) return <div className="card tile"><span className="k">{BLOCKS[id]}</span><p className="dim">Waiting for the first reading…</p></div>;
