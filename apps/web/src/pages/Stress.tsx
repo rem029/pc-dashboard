@@ -237,6 +237,10 @@ function NewTestCard({
   );
 }
 
+// The state is asked every 2 s, the live value comes every second: never show "highest" below "now".
+const highest = (max: number | null | undefined, live: number | null | undefined) =>
+  max == null && live == null ? null : Math.max(max ?? 0, live ?? 0);
+
 function RunningCard({
   agentId,
   running,
@@ -313,23 +317,23 @@ function RunningCard({
             <tr>
               <td>CPU temperature <small className="dim" style={{ display: 'inline' }}>(limit {stopCpu} °C)</small></td>
               <td className="num">{n0(sample?.cpu.temp)} °C</td>
-              <td className="num">{running.summary.temp.max != null ? `${n0(running.summary.temp.max)} °C` : '–'}</td>
+              <td className="num">{n0(highest(running.summary.temp.max, sample?.cpu.temp))} °C</td>
             </tr>
             <tr>
               <td>CPU power</td>
               <td className="num">{n0(sample?.cpu.watts)} W</td>
-              <td className="num">{running.summary.watts.max != null ? `${n0(running.summary.watts.max)} W` : '–'}</td>
+              <td className="num">{n0(highest(running.summary.watts.max, sample?.cpu.watts))} W</td>
             </tr>
             <tr>
               <td>CPU clock</td>
               <td className="num">{ghz(sample?.cpu.mhz)} GHz</td>
-              <td className="num">{running.summary.mhz.max != null ? `${ghz(running.summary.mhz.max)} GHz` : '–'}</td>
+              <td className="num">{ghz(highest(running.summary.mhz.max, sample?.cpu.mhz))} GHz</td>
             </tr>
             {shownFans.map((id) => (
               <tr key={id}>
                 <td>{fanLabel(id)}</td>
                 <td className="num">{n0(sample?.fans[id])} rpm</td>
-                <td className="num">{running.summary.fans[id]?.max != null ? `${n0(running.summary.fans[id]?.max)} rpm` : '–'}</td>
+                <td className="num">{n0(highest(running.summary.fans[id]?.max, sample?.fans[id]))} rpm</td>
               </tr>
             ))}
           </tbody>

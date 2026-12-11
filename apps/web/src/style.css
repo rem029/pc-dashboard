@@ -460,7 +460,7 @@ table.nets tr.stress-rep-row:hover td { background: none; }
 .stress-errors ul { margin: 8px 0 0; padding-left: 18px; font-size: 12px; overflow-wrap: anywhere; }
 .stress-errors li + li { margin-top: 4px; }
 .stress-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin: 12px 0; }
-.stress-chart { background: var(--card); box-shadow: none; margin-top: 0; }
+.stress-charts .stress-chart { background: var(--card); box-shadow: none; margin-top: 0; }
 @media (max-width: 520px) {
   .stress-timer .v { font-size: 28px; }
   .stress-stop { width: 100%; }

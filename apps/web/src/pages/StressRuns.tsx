@@ -247,10 +247,10 @@ export function StressRuns({ agentId, finishTick }: { agentId: string; finishTic
   );
 }
 
-const fmtC = (v: number | null) => (v == null ? '–' : `${n0(v)} °C`);
-const fmtW = (v: number | null) => (v == null ? '–' : `${n0(v)} W`);
-const fmtClock = (v: number | null) => (v == null ? '–' : `${ghz(v)} GHz`);
-const fmtRpm = (v: number | null) => (v == null ? '–' : `${n0(v)} rpm`);
+const fmtC = (v: number | null) => (v == null ? '–' : `${n0(v)}\u00a0°C`);
+const fmtW = (v: number | null) => (v == null ? '–' : `${n0(v)}\u00a0W`);
+const fmtClock = (v: number | null) => (v == null ? '–' : `${ghz(v)}\u00a0GHz`);
+const fmtRpm = (v: number | null) => (v == null ? '–' : `${n0(v)}\u00a0rpm`);
 
 function RunReport({
   info,
@@ -298,19 +298,19 @@ function RunReport({
       : '0';
 
   const summaryRows: [string, string][] = [
-    ['CPU temperature', `start ${fmtC(s.temp.start)} · avg ${fmtC(s.temp.avg)} · max ${fmtC(s.temp.max)}`],
-    ['CPU power', `avg ${fmtW(s.watts.avg)} · max ${fmtW(s.watts.max)}`],
-    ['CPU clock', `avg ${fmtClock(s.mhz.avg)} · min ${fmtClock(s.mhz.min)}`],
+    ['CPU temperature', `start\u00a0${fmtC(s.temp.start)} · avg\u00a0${fmtC(s.temp.avg)} · max\u00a0${fmtC(s.temp.max)}`],
+    ['CPU power', `avg\u00a0${fmtW(s.watts.avg)} · max\u00a0${fmtW(s.watts.max)}`],
+    ['CPU clock', `avg\u00a0${fmtClock(s.mhz.avg)} · min\u00a0${fmtClock(s.mhz.min)}`],
     ['Heat slowdowns', throttleText],
     ...shownFans.map((id): [string, string] => [
       fanLabel(id),
-      `avg ${fmtRpm(s.fans[id]?.avg ?? null)} · max ${fmtRpm(s.fans[id]?.max ?? null)}`,
+      `avg\u00a0${fmtRpm(s.fans[id]?.avg ?? null)} · max\u00a0${fmtRpm(s.fans[id]?.max ?? null)}`,
     ]),
   ];
 
   return (
     <div className="stress-rep">
-      {run.reason && <p className="stress-reason"><b>Stopped:</b> {run.reason}</p>}
+      {run.reason && <p className="stress-reason"><b>{run.reason}</b></p>}
 
       {run.errors.length > 0 && (
         <div className="stress-errors">
