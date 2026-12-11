@@ -448,6 +448,8 @@ table.audit td small { white-space: normal; max-width: none; overflow-wrap: anyw
 @media (prefers-reduced-motion: no-preference) { .fold > summary::before { transition: transform .12s ease-out; } }
 
 /* ---------- stress test ---------- */
+/* Five test kinds in one picker: less padding so they fit a 320 px phone. */
+@media (max-width: 400px) { .stress-kinds .seg button { padding: 6px 5px; font-size: 12px; } }
 .stress-chips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .stress-timer { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
 .stress-timer .v { font-size: 34px; font-weight: 700; line-height: 1.1; }

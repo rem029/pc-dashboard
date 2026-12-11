@@ -12,6 +12,8 @@ export const STRESS_KIND_TEXT: Record<StressKind, string> = {
   cpu: 'CPU',
   memory: 'Memory',
   both: 'CPU + memory',
+  gpu: 'GPU',
+  'cpu-gpu': 'CPU + GPU',
 };
 
 export function mmss(sec: number): string {
@@ -63,6 +65,38 @@ export function resultBadge(r: Pick<StressRunInfo, 'end' | 'errors'>): ResultBad
   if (r.errors.length > 0) return { cls: 'hot', text: 'Errors found' };
   if (!r.end) return { cls: 'off', text: 'Ended' };
   return END_BADGE[r.end];
+}
+
+function listMaxTemp(r: StressRunInfo): { text: string; title?: string } {
+  if (r.kind === 'gpu') {
+    const g = r.summary.gpu?.temp.max;
+    return { text: g != null ? `${n0(g)} °C` : '–' };
+  }
+  if (r.kind === 'cpu-gpu') {
+    const c = r.summary.temp.max;
+    const g = r.summary.gpu?.temp.max;
+    return {
+      text: c != null || g != null ? `${n0(c)} / ${n0(g)} °C` : '–',
+      title: 'CPU / GPU hotspot',
+    };
+  }
+  return { text: r.summary.temp.max != null ? `${n0(r.summary.temp.max)} °C` : '–' };
+}
+
+function listAvgWatts(r: StressRunInfo): { text: string; title?: string } {
+  if (r.kind === 'gpu') {
+    const g = r.summary.gpu?.watts.avg;
+    return { text: g != null ? `${n0(g)} W` : '–' };
+  }
+  if (r.kind === 'cpu-gpu') {
+    const c = r.summary.watts.avg;
+    const g = r.summary.gpu?.watts.avg;
+    return {
+      text: c != null || g != null ? `${n0(c)} / ${n0(g)} W` : '–',
+      title: 'CPU / GPU',
+    };
+  }
+  return { text: r.summary.watts.avg != null ? `${n0(r.summary.watts.avg)} W` : '–' };
 }
 
 export function StressRuns({ agentId, finishTick }: { agentId: string; finishTick: number }) {
@@ -186,6 +220,8 @@ export function StressRuns({ agentId, finishTick }: { agentId: string; finishTic
                   const isOpen = openId === r.id;
                   const res = resultBadge(r);
                   const throttled = (r.throttled ?? 0) > 0 ? r.throttled : null;
+                  const maxTemp = listMaxTemp(r);
+                  const avgWatts = listAvgWatts(r);
                   return (
                     <Fragment key={r.id}>
                       <tr>
@@ -208,13 +244,13 @@ export function StressRuns({ agentId, finishTick }: { agentId: string; finishTic
                             {throttled !== null && <span className="chip warm">Slowed down by heat {throttled}×</span>}
                           </span>
                         </td>
-                        <td className="num">
+                        <td className="num" title={maxTemp.title}>
                           <span className="sm-only dim">max </span>
-                          {r.summary.temp.max != null ? `${n0(r.summary.temp.max)} °C` : '–'}
+                          {maxTemp.text}
                         </td>
-                        <td className="num">
+                        <td className="num" title={avgWatts.title}>
                           <span className="sm-only dim">avg </span>
-                          {r.summary.watts.avg != null ? `${n0(r.summary.watts.avg)} W` : '–'}
+                          {avgWatts.text}
                         </td>
                       </tr>
                       {isOpen && (
@@ -239,7 +275,9 @@ export function StressRuns({ agentId, finishTick }: { agentId: string; finishTic
             </table>
           </div>
           <p className="hint">
-            Passed only means no errors were found and the test ran to the end.
+            {runs.some((r) => r.kind === 'gpu')
+              ? 'Passed only means no errors were found (not checked by the GPU test) and the test ran to the end.'
+              : 'Passed only means no errors were found and the test ran to the end.'}
           </p>
         </>
       )}
@@ -292,15 +330,29 @@ function RunReport({
   const shownFans = pickShownFans(fanIds, fanPrefs.shown, (id) => s.fans[id]?.max);
 
   const throttleText = run.throttled === null
-    ? 'not reported by this CPU'
+    ? (run.kind === 'gpu' ? 'not checked by the GPU test' : 'not reported by this CPU')
     : run.throttled > 0
       ? `${run.throttled}× (slowed down by heat)`
       : '0';
 
-  const summaryRows: [string, string][] = [
+  const cpuRows: [string, string][] = [
     ['CPU temperature', `start\u00a0${fmtC(s.temp.start)} · avg\u00a0${fmtC(s.temp.avg)} · max\u00a0${fmtC(s.temp.max)}`],
     ['CPU power', `avg\u00a0${fmtW(s.watts.avg)} · max\u00a0${fmtW(s.watts.max)}`],
     ['CPU clock', `avg\u00a0${fmtClock(s.mhz.avg)} · min\u00a0${fmtClock(s.mhz.min)}`],
+  ];
+  const gpuRows: [string, string][] = s.gpu
+    ? [
+        ['GPU hotspot', `start\u00a0${fmtC(s.gpu.temp.start)} · avg\u00a0${fmtC(s.gpu.temp.avg)} · max\u00a0${fmtC(s.gpu.temp.max)}`],
+        ['GPU power', `avg\u00a0${fmtW(s.gpu.watts.avg)} · max\u00a0${fmtW(s.gpu.watts.max)}`],
+        ['GPU clock', `avg\u00a0${fmtClock(s.gpu.mhz.avg)} · min\u00a0${fmtClock(s.gpu.mhz.min)}`],
+      ]
+    : [];
+
+  const summaryRows: [string, string][] = [
+    ...(run.kind === 'gpu' ? [...gpuRows, ...cpuRows] : [...cpuRows, ...gpuRows]),
+    ...(run.kind === 'gpu' && run.errors.length === 0
+      ? [['Calculation errors', 'not checked by the GPU test'] as [string, string]]
+      : []),
     ['Heat slowdowns', throttleText],
     ...shownFans.map((id): [string, string] => [
       fanLabel(id),
@@ -325,7 +377,7 @@ function RunReport({
 
       <Kv rows={summaryRows} />
 
-      <ReportCharts points={run.points} />
+      <ReportCharts points={run.points} hasGpu={Boolean(s.gpu)} gpuFirst={run.kind === 'gpu'} />
 
       <Err msg={err} />
       <div className="row" style={{ marginBottom: 0 }}>
@@ -349,18 +401,28 @@ type ChartSpec = {
   get: (p: StressPoint) => number | null;
 };
 
-function ReportCharts({ points }: { points: StressPoint[] }) {
+function ReportCharts({ points, hasGpu, gpuFirst }: { points: StressPoint[]; hasGpu: boolean; gpuFirst: boolean }) {
   const xs = useMemo(() => points.map((p) => p.t), [points]);
 
   const specs = useMemo<ChartSpec[]>(() => {
     const maxGhz = points.reduce((top, p) => (p.mhz != null && p.mhz / 1000 > top ? p.mhz / 1000 : top), 0);
     const clockTop = Math.max(4, Math.ceil(maxGhz * 1.2));
-    return [
+    const cpuSpecs: ChartSpec[] = [
       { title: 'CPU temperature', unit: '°C', color: '--yellow', max: 100, fmt: (v) => `${n1(v)} °C`, get: (p) => p.temp },
       { title: 'CPU power', unit: 'W', color: '--blue', max: null, fmt: (v) => `${n0(v)} W`, get: (p) => p.watts },
       { title: 'CPU clock', unit: 'GHz', color: '--sky', max: clockTop, fmt: (v) => `${v.toFixed(2)} GHz`, get: (p) => (p.mhz == null ? null : p.mhz / 1000) },
     ];
-  }, [points]);
+    if (!hasGpu) return cpuSpecs;
+
+    const maxGpuGhz = points.reduce((top, p) => (p.gpu?.mhz != null && p.gpu.mhz / 1000 > top ? p.gpu.mhz / 1000 : top), 0);
+    const gpuClockTop = Math.max(4, Math.ceil(maxGpuGhz * 1.2));
+    const gpuSpecs: ChartSpec[] = [
+      { title: 'GPU hotspot', unit: '°C', color: '--red', max: 110, fmt: (v) => `${n1(v)} °C`, get: (p) => p.gpu?.temp ?? null },
+      { title: 'GPU power', unit: 'W', color: '--lilac', max: null, fmt: (v) => `${n0(v)} W`, get: (p) => p.gpu?.watts ?? null },
+      { title: 'GPU clock', unit: 'GHz', color: '--green', max: gpuClockTop, fmt: (v) => `${v.toFixed(2)} GHz`, get: (p) => (p.gpu?.mhz == null ? null : p.gpu.mhz / 1000) },
+    ];
+    return gpuFirst ? [...gpuSpecs, ...cpuSpecs] : [...cpuSpecs, ...gpuSpecs];
+  }, [points, hasGpu, gpuFirst]);
 
   if (points.length < 2) {
     return <p className="hint">Test was too short for a chart.</p>;

@@ -3,9 +3,26 @@ import assert from 'node:assert/strict';
 import { rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { summarize, thin, type StressPoint, type StressRun } from '../apps/shared/stress.ts';
+import {
+  STRESS_KINDS,
+  isStressKind,
+  summarize,
+  thin,
+  usesCpu,
+  usesGpu,
+  usesMemory,
+  type StressPoint,
+  type StressRun,
+} from '../apps/shared/stress.ts';
 import { createWatch } from '../apps/agent/src/modules/stress/watch.ts';
-import { cleanStressError, isStressError, memoryToUse, stressArgs } from '../apps/agent/src/modules/stress/linux.ts';
+import {
+  GPU_SHADER,
+  cleanStressError,
+  gpuArgs,
+  isStressError,
+  memoryToUse,
+  stressArgs,
+} from '../apps/agent/src/modules/stress/linux.ts';
 
 const dbFile = join(tmpdir(), `pc-dashboard-test-stress-${process.pid}.db`);
 for (const ext of ['', '-wal', '-shm']) rmSync(dbFile + ext, { force: true });
@@ -137,6 +154,91 @@ test('core stress storage: saveRun INSERT OR IGNORE, listRuns strips points, get
   assert.equal(getRun('pc1', 'r1')?.points.length, 1);
   assert.equal(deleteRun('pc1', 'r1'), true);
   assert.equal(getRun('pc1', 'r1'), null);
+});
+
+test('usesCpu, usesMemory, usesGpu helpers across all stress kinds', () => {
+  assert.deepEqual(STRESS_KINDS, ['cpu', 'memory', 'both', 'gpu', 'cpu-gpu']);
+  for (const k of STRESS_KINDS) assert.equal(isStressKind(k), true);
+  assert.equal(isStressKind('other'), false);
+
+  assert.deepEqual(STRESS_KINDS.filter(usesCpu), ['cpu', 'both', 'cpu-gpu']);
+  assert.deepEqual(STRESS_KINDS.filter(usesMemory), ['memory', 'both']);
+  assert.deepEqual(STRESS_KINDS.filter(usesGpu), ['gpu', 'cpu-gpu']);
+});
+
+test('watch GPU rules: hot 3 s, no-sensor 5 s, idle 10 s, and ignored without gpu', () => {
+  const okGpu = { temp: 75 as number | null, usage: 98 as number | null };
+
+  // GPU hotspot >= stopGpu 3 s in a row (resets on cool reading)
+  const wHot = createWatch({ stopCpu: 95, stopGpu: () => 105 });
+  assert.equal(wHot({ ...okSample, gpu: { ...okGpu, temp: 105 } }), null);
+  assert.equal(wHot({ ...okSample, gpu: { ...okGpu, temp: 107 } }), null);
+  assert.equal(wHot({ ...okSample, gpu: { ...okGpu, temp: 104.9 } }), null);
+  assert.equal(wHot({ ...okSample, gpu: { ...okGpu, temp: 105 } }), null);
+  assert.equal(wHot({ ...okSample, gpu: { ...okGpu, temp: 105 } }), null);
+  assert.deepEqual(wHot({ ...okSample, gpu: { ...okGpu, temp: 106 } }), {
+    end: 'too-hot',
+    reason: 'Graphics card reached 106 °C (stop limit 105 °C)',
+  });
+
+  // GPU temp null 5 s in a row (resets on valid reading)
+  const wSensor = createWatch({ stopCpu: 95, stopGpu: 105 });
+  for (let i = 0; i < 4; i++) assert.equal(wSensor({ ...okSample, gpu: { ...okGpu, temp: null } }), null);
+  assert.equal(wSensor({ ...okSample, gpu: okGpu }), null);
+  for (let i = 0; i < 4; i++) assert.equal(wSensor({ ...okSample, gpu: { ...okGpu, temp: null } }), null);
+  assert.deepEqual(wSensor({ ...okSample, gpu: { ...okGpu, temp: null } }), {
+    end: 'no-sensor',
+    reason: 'Could not read the graphics card temperature for 5 seconds',
+  });
+
+  // GPU usage not null and < 30 for 10 s in a row (resets on >= 30 or null)
+  const wIdle = createWatch({ stopCpu: 95, stopGpu: 105 });
+  for (let i = 0; i < 9; i++) assert.equal(wIdle({ ...okSample, gpu: { ...okGpu, usage: 12 } }), null);
+  assert.equal(wIdle({ ...okSample, gpu: { ...okGpu, usage: 30 } }), null); // 30 clears it
+  for (let i = 0; i < 9; i++) assert.equal(wIdle({ ...okSample, gpu: { ...okGpu, usage: 0 } }), null);
+  assert.equal(wIdle({ ...okSample, gpu: { ...okGpu, usage: null } }), null); // null clears it
+  for (let i = 0; i < 9; i++) assert.equal(wIdle({ ...okSample, gpu: { ...okGpu, usage: 29 } }), null);
+  assert.deepEqual(wIdle({ ...okSample, gpu: { ...okGpu, usage: 5 } }), {
+    end: 'failed',
+    reason: 'The load is not reaching the graphics card (it stayed almost idle)',
+  });
+
+  // GPU rules are not applied when gpu is omitted
+  const wCpuOnly = createWatch({ stopCpu: 95, stopGpu: 60 });
+  for (let i = 0; i < 15; i++) assert.equal(wCpuOnly(okSample), null);
+});
+
+test('summarize: omits gpu without gpu points and computes summary.gpu when present', () => {
+  const cpuOnly: StressPoint[] = [
+    { t: 0, temp: 55, watts: 40, mhz: 4500, usage: 99, fans: {} },
+  ];
+  assert.equal('gpu' in summarize(cpuOnly), false);
+
+  const withGpu: StressPoint[] = [
+    { t: 0, temp: 50, watts: 35, mhz: 4200, usage: 20, fans: {}, gpu: { temp: null, watts: 120.04, mhz: 2400, usage: 99 } },
+    { t: 1, temp: 52, watts: 36, mhz: 4300, usage: 22, fans: {}, gpu: { temp: 70.14, watts: null, mhz: 2100, usage: 99 } },
+    { t: 2, temp: 54, watts: 37, mhz: 4400, usage: 21, fans: {}, gpu: { temp: 84.56, watts: 200.33, mhz: 2250, usage: 100 } },
+  ];
+  assert.deepEqual(summarize(withGpu).gpu, {
+    temp: { start: 70.1, avg: 77.4, max: 84.6 },
+    watts: { start: 120, avg: 160.2, max: 200.3 },
+    mhz: { start: 2400, min: 2100, avg: 2250, max: 2400 },
+  });
+});
+
+test('gpuArgs and stressArgs for cpu-gpu', () => {
+  assert.deepEqual(stressArgs('cpu-gpu', 60, 4), stressArgs('cpu', 60, 4));
+
+  assert.equal(GPU_SHADER.includes('"'), false);
+  assert.equal(GPU_SHADER.startsWith('#version 100\n#ifdef GL_ES\nprecision highp float;\n#endif\n'), true);
+  assert.equal(GPU_SHADER.includes('for(int i=0;i<1500;i++)'), true);
+
+  const args = gpuArgs(90);
+  assert.deepEqual(args.slice(0, 5), ['-k', '3', '90s', 'gst-launch-1.0', '-q']);
+  const fragIdx = args.indexOf('glshader') + 1;
+  assert.equal(args[fragIdx], `fragment="${GPU_SHADER}"`);
+  assert.equal(args.includes('gldownload'), true);
+  assert.equal(args.at(-1), 'sync=false');
 });
 
 test('only real failure lines count as errors, not the "failed: 0" summary', () => {

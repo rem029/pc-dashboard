@@ -1,17 +1,19 @@
 // Stress test page: availability check, 2 s state poll, start form, live running view, and past runs.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { STRESS_MINUTES, type StressKind, type StressRunInfo, type StressState } from '../../../shared/stress.ts';
+import { STRESS_MINUTES, usesGpu, type StressKind, type StressRunInfo, type StressState } from '../../../shared/stress.ts';
 import { cmd, errorText } from '../api.ts';
 import { ask } from '../dialog.tsx';
 import { LIMITS, ghz, n0 } from '../format.ts';
 import { useApp } from '../state.tsx';
-import { Bar, Card, Err, Seg, TempChip } from '../ui.tsx';
+import { Bar, Card, Err, FixBox, Seg, TempChip } from '../ui.tsx';
 import { STRESS_KIND_TEXT, StressRuns, mmss, pickShownFans } from './StressRuns.tsx';
 
 const KIND_OPTIONS: [StressKind, string][] = [
   ['cpu', STRESS_KIND_TEXT.cpu],
   ['memory', STRESS_KIND_TEXT.memory],
   ['both', STRESS_KIND_TEXT.both],
+  ['gpu', STRESS_KIND_TEXT.gpu],
+  ['cpu-gpu', STRESS_KIND_TEXT['cpu-gpu']],
 ];
 
 export function Stress({ openSettings }: { openSettings: (card: string) => void }) {
@@ -93,12 +95,23 @@ function StressBody({
   }, [modOk, loadState]);
 
   const startTest = async (chosenKind: StressKind, chosenMinutes: number) => {
+    const gpu = usesGpu(chosenKind);
     const yes = await ask({
       title: `Start stress test on ${agentId}?`,
       body: (
         <>
-          <p>The PC gets hot, loud and slow for {chosenMinutes} {chosenMinutes === 1 ? 'minute' : 'minutes'}.</p>
-          <p>Save your work first. An unstable PC can freeze or restart.</p>
+          <p>
+            You run this test at your own risk. The PC gets hot, loud and slow for {chosenMinutes}{' '}
+            {chosenMinutes === 1 ? 'minute' : 'minutes'}.
+          </p>
+          {gpu ? (
+            <>
+              <p>The screen can stutter during a GPU test. It checks heat and stability, not the card's memory.</p>
+              <p>If the card is unstable the screen can go black or the PC can freeze, so save your work first.</p>
+            </>
+          ) : (
+            <p>Save your work first. An unstable PC can freeze or restart.</p>
+          )}
         </>
       ),
       ok: 'Start test',
@@ -150,6 +163,7 @@ function StressBody({
             agentId={agentId}
             running={state.running}
             stopCpu={state.stopCpu}
+            stopGpu={state.stopGpu ?? 105}
             stopping={stopping || state.running.end !== null}
             err={actionErr}
             onStop={stopTest}
@@ -157,7 +171,7 @@ function StressBody({
         ) : !state.enabled ? (
           <Card title="Stress test" right={<span className="chip off">Off</span>}>
             <p style={{ marginTop: 0 }}>
-              Loads the CPU and memory on purpose to check cooling and stability. The PC gets hot, loud and slow while a test runs.
+              Loads the CPU, memory and graphics card on purpose to check cooling and stability. The PC gets hot, loud and slow while a test runs.
             </p>
             <div className="row" style={{ marginBottom: 0 }}>
               <button type="button" onClick={() => openSettings(`${agentId}/stress`)}>Open settings</button>
@@ -207,10 +221,19 @@ function NewTestCard({
   }
   const chosenMinutes = minuteList.includes(Number(minutes)) ? Number(minutes) : (minuteList[0] ?? 1);
   const lengthOptions: [string, string][] = minuteList.map((m) => [String(m), `${m} min`]);
+  const gpuPicked = usesGpu(kind);
+  const gpuBlock = gpuPicked && !state.gpu?.ok
+    ? (state.gpu
+        ? { reason: state.gpu.reason ?? 'GPU test is not available on this PC', fix: state.gpu.fix }
+        : { reason: 'Update the dashboard on this PC to use the GPU test', fix: undefined })
+    : null;
+  const stopLimitsText = gpuPicked
+    ? `CPU ${state.stopCpu} °C or GPU hotspot ${state.stopGpu ?? 105} °C`
+    : `${state.stopCpu} °C`;
 
   return (
     <Card title="New test">
-      <div className="field">
+      <div className="field stress-kinds">
         What
         <Seg value={kind} options={KIND_OPTIONS} onChange={setKind} />
       </div>
@@ -218,11 +241,25 @@ function NewTestCard({
         Length
         <Seg value={String(chosenMinutes)} options={lengthOptions} onChange={setMinutes} />
       </div>
+      {gpuBlock && (
+        <p className="warn">
+          {gpuBlock.reason}
+          <FixBox command={gpuBlock.fix} />
+        </p>
+      )}
+      <p className="hint">
+        Run these tests at your own risk. They push the CPU, memory or graphics card to the limit, and an unstable PC can freeze, restart or lose unsaved work. Save your work first.
+      </p>
+      {gpuPicked && (
+        <p className="hint">
+          The screen can stutter during a GPU test. It checks heat and stability, not the card's memory.
+        </p>
+      )}
       <div className="row">
         <button
           type="button"
           className="primary"
-          disabled={starting || !!state.blocked}
+          disabled={starting || !!state.blocked || !!gpuBlock}
           onClick={() => onStart(kind, chosenMinutes)}
         >
           {starting ? 'Starting…' : 'Start test'}
@@ -231,7 +268,7 @@ function NewTestCard({
       </div>
       <Err msg={err} />
       <p className="hint" style={{ marginBottom: 0 }}>
-        Stops by itself at {state.stopCpu} °C, when a sensor can't be read, when memory runs low or a Steam game starts.
+        Stops by itself at {stopLimitsText}, when a sensor can't be read, when memory runs low or a Steam game starts.
       </p>
     </Card>
   );
@@ -245,6 +282,7 @@ function RunningCard({
   agentId,
   running,
   stopCpu,
+  stopGpu,
   stopping,
   err,
   onStop,
@@ -252,6 +290,7 @@ function RunningCard({
   agentId: string;
   running: StressRunInfo;
   stopCpu: number;
+  stopGpu: number;
   stopping: boolean;
   err: string;
   onStop: () => void;
@@ -276,13 +315,57 @@ function RunningCard({
     (id) => Math.max(sample?.fans[id] ?? 0, running.summary.fans[id]?.max ?? 0),
   );
 
+  const hasGpu = usesGpu(running.kind);
+  const liveGpuTemp = sample?.gpu ? (sample.gpu.junction ?? sample.gpu.edge) : null;
+
+  const cpuRows = (
+    <>
+      <tr>
+        <td>CPU temperature <small className="dim" style={{ display: 'inline' }}>(limit {stopCpu} °C)</small></td>
+        <td className="num">{n0(sample?.cpu.temp)} °C</td>
+        <td className="num">{n0(highest(running.summary.temp.max, sample?.cpu.temp))} °C</td>
+      </tr>
+      <tr>
+        <td>CPU power</td>
+        <td className="num">{n0(sample?.cpu.watts)} W</td>
+        <td className="num">{n0(highest(running.summary.watts.max, sample?.cpu.watts))} W</td>
+      </tr>
+      <tr>
+        <td>CPU clock</td>
+        <td className="num">{ghz(sample?.cpu.mhz)} GHz</td>
+        <td className="num">{ghz(highest(running.summary.mhz.max, sample?.cpu.mhz))} GHz</td>
+      </tr>
+    </>
+  );
+
+  const gpuRows = hasGpu ? (
+    <>
+      <tr>
+        <td>GPU hotspot <small className="dim" style={{ display: 'inline' }}>(limit {stopGpu} °C)</small></td>
+        <td className="num">{n0(liveGpuTemp)} °C</td>
+        <td className="num">{n0(highest(running.summary.gpu?.temp.max, liveGpuTemp))} °C</td>
+      </tr>
+      <tr>
+        <td>GPU power</td>
+        <td className="num">{n0(sample?.gpu?.watts)} W</td>
+        <td className="num">{n0(highest(running.summary.gpu?.watts.max, sample?.gpu?.watts))} W</td>
+      </tr>
+      <tr>
+        <td>GPU clock</td>
+        <td className="num">{ghz(sample?.gpu?.mhz)} GHz</td>
+        <td className="num">{ghz(highest(running.summary.gpu?.mhz.max, sample?.gpu?.mhz))} GHz</td>
+      </tr>
+    </>
+  ) : null;
+
   return (
     <Card
       title="Running test"
       right={
         <span className="stress-chips">
           <span className="badge">{STRESS_KIND_TEXT[running.kind]}</span>
-          <TempChip v={sample?.cpu.temp} lim={LIMITS.cpu} />
+          {running.kind !== 'gpu' && <TempChip v={sample?.cpu.temp} lim={LIMITS.cpu} name="CPU" />}
+          {hasGpu && <TempChip v={liveGpuTemp} lim={LIMITS.gpuJunction} name="GPU" />}
         </span>
       }
     >
@@ -314,21 +397,7 @@ function RunningCard({
             </tr>
           </thead>
           <tbody>
-            <tr>
-              <td>CPU temperature <small className="dim" style={{ display: 'inline' }}>(limit {stopCpu} °C)</small></td>
-              <td className="num">{n0(sample?.cpu.temp)} °C</td>
-              <td className="num">{n0(highest(running.summary.temp.max, sample?.cpu.temp))} °C</td>
-            </tr>
-            <tr>
-              <td>CPU power</td>
-              <td className="num">{n0(sample?.cpu.watts)} W</td>
-              <td className="num">{n0(highest(running.summary.watts.max, sample?.cpu.watts))} W</td>
-            </tr>
-            <tr>
-              <td>CPU clock</td>
-              <td className="num">{ghz(sample?.cpu.mhz)} GHz</td>
-              <td className="num">{ghz(highest(running.summary.mhz.max, sample?.cpu.mhz))} GHz</td>
-            </tr>
+            {running.kind === 'gpu' ? <>{gpuRows}{cpuRows}</> : <>{cpuRows}{gpuRows}</>}
             {shownFans.map((id) => (
               <tr key={id}>
                 <td>{fanLabel(id)}</td>
