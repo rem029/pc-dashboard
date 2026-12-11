@@ -403,3 +403,8 @@ table.nets tr.net-sub td:first-child { padding-left: 24px; }
   table.nets .sm-only { display: inline; }
   .table-wrap:has(table.nets) { overflow-x: visible; }
 }
+/* Stats block: total down / up */
+.net-total { display: flex; flex-wrap: wrap; gap: 4px 24px; margin-bottom: 10px; }
+.net-total > div { flex: 1 1 110px; }
+.net-total .k { display: block; color: var(--muted); }
+.net-total b { font: 700 22px 'JetBrains Mono', monospace; white-space: nowrap; }

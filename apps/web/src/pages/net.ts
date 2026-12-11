@@ -106,6 +106,13 @@ export function groupByApp(connections: NetConnection[]): AppGroup[] {
   );
 }
 
+// The apps using the network most right now, in + out together, connections inside this PC left out.
+// By live speed; equal speeds (often 0) keep the groupByApp order: most bytes first.
+export function topApps(connections: NetConnection[], n: number): AppGroup[] {
+  const now = (g: AppGroup) => (g.downBps ?? 0) + (g.upBps ?? 0);
+  return groupByApp(connections.filter((c) => c.kind !== 'this-pc')).sort((a, b) => now(b) - now(a)).slice(0, n);
+}
+
 export type MergedPort = {
   app: string;
   port: number;

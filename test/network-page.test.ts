@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { NetConnection, OpenPort } from '../apps/shared/network.ts';
 import { bytes, speed } from '../apps/web/src/format.ts';
-import { KIND_TEXT, REACH_TEXT, appLabel, groupByApp, mergePorts } from '../apps/web/src/pages/net.ts';
+import { KIND_TEXT, REACH_TEXT, appLabel, groupByApp, mergePorts, topApps } from '../apps/web/src/pages/net.ts';
 
 function conn(overrides: Partial<NetConnection> & { id: string }): NetConnection {
   return {
@@ -99,4 +99,15 @@ test('mergePorts merges TCP + UDP per app+port, keeps widest reach, and sorts re
     { app: '', port: 53, protos: 'TCP + UDP', reach: 'this-pc' },
     { app: 'node', port: 8300, protos: 'TCP', reach: 'this-pc' },
   ]);
+});
+
+test('topApps: fastest first, then most bytes, connections inside this PC left out', () => {
+  const list = [
+    conn({ id: '1', app: 'idle-small', down: 10, up: 0, downBps: 0, upBps: 0 }),
+    conn({ id: '2', app: 'idle-big', down: 9000, up: 0, downBps: 0, upBps: 0 }),
+    conn({ id: '3', app: 'fast', down: 1, up: 1, downBps: 100, upBps: 5 }),
+    conn({ id: '4', app: 'inside', kind: 'this-pc', address: '127.0.0.1', downBps: 9999 }),
+    conn({ id: '5', app: 'call', proto: 'udp', down: null, up: null, downBps: null, upBps: null }),
+  ];
+  assert.deepEqual(topApps(list, 3).map((g) => g.app), ['fast', 'idle-big', 'idle-small']);
 });
