@@ -22,6 +22,7 @@ Rectangle {
     property string pictureFolder: ""
     property int gridColumns: 0
     property bool clock24h: true
+    property bool clockFooter: false // clock as one line under all blocks instead of its own block
     property string gpuTempSource: "edge"
 
     readonly property color dimColor: Qt.rgba(textColor.r, textColor.g, textColor.b, 0.72)
@@ -73,7 +74,8 @@ Rectangle {
                 if (effectiveLayout === "grid" || (reply.alerts && reply.alerts.length > 0))
                     out.push(name);
             } else if (name === "clock") {
-                out.push(name);
+                if (!clockFooter)
+                    out.push(name);
             } else if (name === "picture") {
                 if (hasPicture)
                     out.push(name);
@@ -83,6 +85,16 @@ Rectangle {
     }
 
     readonly property var activeBlocks: activeBlocksKey !== "" ? activeBlocksKey.split(",") : []
+    readonly property bool showFooter: clockFooter && !!reply && (blocks || "").split(",").map(function (b) { return b.trim(); }).indexOf("clock") >= 0
+    property date now: new Date()
+
+    Timer {
+        interval: 1000
+        repeat: true
+        running: root.showFooter
+        triggeredOnStart: true
+        onTriggered: root.now = new Date()
+    }
     readonly property bool showOnlyMessage: !reply || (activeBlocks.length === 0 && !isLive)
     readonly property bool showTopBanner: !showOnlyMessage && !isLive && message !== ""
     readonly property int outerPad: Math.max(4, Math.round(Math.min(width, height) * 0.02))
@@ -173,7 +185,7 @@ Rectangle {
             top: topBanner.visible ? topBanner.bottom : parent.top
             left: parent.left
             right: parent.right
-            bottom: parent.bottom
+            bottom: footer.visible ? footer.top : parent.bottom
             margins: root.outerPad
         }
 
@@ -251,6 +263,53 @@ Rectangle {
                     showDivider: isRow ? (index < root.activeBlocks.length - 1) : true
                     unit: isRow ? viewport.rowUnit : viewport.gridUnit
                 }
+            }
+        }
+    }
+
+    // Clock footer: time + date on one line along the bottom (setting "clockFooter").
+    Item {
+        id: footer
+        visible: root.showFooter && !root.showOnlyMessage
+        readonly property int timePx: Math.max(12, Math.min(40, Math.round(Math.min(root.width, root.height) * 0.05 * root.wantedScale)))
+        height: visible ? timePx * 1.6 : 0
+        anchors {
+            left: parent.left
+            right: parent.right
+            bottom: parent.bottom
+            leftMargin: root.outerPad
+            rightMargin: root.outerPad
+        }
+
+        Rectangle {
+            height: 1
+            color: root.lineColor
+            anchors { left: parent.left; right: parent.right; top: parent.top }
+        }
+
+        Row {
+            anchors.centerIn: parent
+            spacing: footer.timePx * 0.7
+
+            Text {
+                renderType: Text.QtRendering // stays sharp when the block is scaled
+                anchors.verticalCenter: parent.verticalCenter
+                text: root.clock24h ? Qt.formatTime(root.now, "HH:mm") : Qt.formatTime(root.now, "hh:mm AP")
+                color: root.textColor
+                font.family: "Noto Sans"
+                font.weight: Font.Light
+                font.pixelSize: footer.timePx
+            }
+
+            Text {
+                renderType: Text.QtRendering // stays sharp when the block is scaled
+                anchors.verticalCenter: parent.verticalCenter
+                text: Qt.formatDate(root.now, "dddd · d MMMM").toUpperCase()
+                color: root.dimColor
+                font.family: "Noto Sans"
+                font.weight: Font.Light
+                font.pixelSize: Math.max(9, Math.round(footer.timePx * 0.42))
+                font.letterSpacing: Math.round(footer.timePx * 0.08)
             }
         }
     }

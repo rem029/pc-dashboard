@@ -79,6 +79,7 @@ PlasmoidItem {
             pictureFolder: Plasmoid.configuration.pictureFolder
             gridColumns: Plasmoid.configuration.gridColumns
             clock24h: Plasmoid.configuration.clock24h
+            clockFooter: Plasmoid.configuration.clockFooter
             gpuTempSource: Plasmoid.configuration.gpuTempSource
         }
     }

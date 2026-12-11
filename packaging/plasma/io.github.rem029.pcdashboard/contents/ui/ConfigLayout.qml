@@ -17,6 +17,8 @@ KCM.SimpleKCM {
     property bool cfg_showGraphs
     property bool cfg_showGraphsDefault
     property int cfg_gridColumns
+    property bool cfg_clockFooter
+    property bool cfg_clockFooterDefault
     property int cfg_gridColumnsDefault
 
     property bool syncing: false
@@ -196,6 +198,13 @@ KCM.SimpleKCM {
             text: "Show 60-second usage charts"
             checked: root.cfg_showGraphs
             onToggled: root.cfg_showGraphs = checked
+        }
+
+        Controls.CheckBox {
+            Kirigami.FormData.label: "Clock:"
+            text: "Show the clock as a line at the bottom (not as its own block)"
+            checked: root.cfg_clockFooter
+            onToggled: root.cfg_clockFooter = checked
         }
 
         Controls.SpinBox {
