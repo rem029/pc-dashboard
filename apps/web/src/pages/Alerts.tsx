@@ -9,7 +9,7 @@ import { ask } from '../dialog.tsx';
 import { Card, Err } from '../ui.tsx';
 import { PushCard } from './AlertsPush.tsx';
 
-export function Alerts({ openSettings }: { openSettings: () => void }) {
+export function Alerts({ openSettings }: { openSettings: (card: string) => void }) {
   const { firing, logTick, agentId, coreCfg } = useApp();
   const [rules, setRules] = useState<AlertRule[] | null>(null);
   const [log, setLog] = useState<AlertLogRow[]>([]);
@@ -64,7 +64,7 @@ export function Alerts({ openSettings }: { openSettings: () => void }) {
             <button type="button" onClick={test}>Send test alert</button>
             <span className="hint" role="status">{testMsg}</span>
           </div>
-          <p className="hint">Alerts pop up in pages that are open, and as notifications on devices that turned them on. Quiet hours: <button type="button" className="link" onClick={openSettings}>Settings → Alerts: quiet hours</button>.</p>
+          <p className="hint">Alerts pop up in pages that are open, and as notifications on devices that turned them on. Quiet hours: <button type="button" className="link" onClick={() => openSettings('alerts')}>Settings → Quiet hours</button>.</p>
         </Card>
 
         <PushCard />
@@ -72,7 +72,7 @@ export function Alerts({ openSettings }: { openSettings: () => void }) {
         <Card title="Email" right={<span className={`chip ${email?.enabled ? 'ok' : 'off'}`}>{email?.enabled ? 'on' : 'off'}</span>}>
           <p className="hint" style={{ marginTop: 0 }}>
             {email?.enabled ? <>Alert emails go to <b>{String(email.to) || '(no address yet)'}</b> through {String(email.host) || '(no server yet)'}.</> : 'Alert emails are off.'}
-            {' '}Max one email per alert every 10 min, 20 per hour. <button type="button" className="link" onClick={openSettings}>Settings → Email (SMTP)</button>
+            {' '}Max one email per alert every 10 min, 20 per hour. <button type="button" className="link" onClick={() => openSettings('email')}>Settings → Email (SMTP)</button>
           </p>
           <div className="row">
             <button type="button" onClick={testEmail} disabled={!email?.enabled}>Send test email</button>

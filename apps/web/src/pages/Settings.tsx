@@ -2,73 +2,185 @@
 //   "this device"  = saved in the browser (theme, chart layout)
 //   "all devices"  = core services, saved in core's SQLite
 //   "PC: <name>"   = an agent's module settings (stored by core, pushed to that PC)
+// Layout: groups of full-width cards, top to bottom, each one opens and closes (Fold). No badge = all devices.
 // Service cards are built from the schemas in GET /api/settings: a new service only declares its schema.
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import type { AuditRow, McpInfo, McpToken, Pc, PcAdded, SettingsReply } from '../../../shared/api.ts';
 import type { ActionInfo } from '../../../shared/commands.ts';
 import { SECRET_SET, WEEK_DAYS, type Field, type Section, type Values } from '../../../shared/settings.ts';
 import { api, cmd, errorText, goLogin } from '../api.ts';
 import { useApp } from '../state.tsx';
 import { dateTime } from '../format.ts';
-import { setTheme, setView, useTheme, useView } from '../prefs.ts';
-import { Card, Err, FixBox, Seg } from '../ui.tsx';
+import { closeAllFolds, setTheme, setView, useOpenFolds, useTheme, useView } from '../prefs.ts';
+import type { Page } from '../App.tsx';
+import { Err, FixBox, Fold, Seg } from '../ui.tsx';
 import { ask } from '../dialog.tsx';
+import { useUnsaved } from '../unsaved.tsx';
 import { SpecsCard } from './Specs.tsx';
 import { UpdatesCard } from './Updates.tsx';
 
-export function Settings() {
+export function Settings({ go }: { go: (p: Page) => void }) {
+  const openCards = useOpenFolds();
   const [all, setAll] = useState<SettingsReply | null>(null);
   const [err, setErr] = useState('');
-  useEffect(() => { api<SettingsReply>('/api/settings').then(setAll).catch((e) => setErr(errorText(e))); }, []);
+  const load = () => { setErr(''); api<SettingsReply>('/api/settings').then(setAll).catch((e) => setErr(`Couldn't load the settings: ${errorText(e)}`)); };
+  useEffect(load, []);
+
+  // Everything appears at once: cards that drop in later would move the others under your finger.
+  if (!all) {
+    return (
+      <section>
+        {err ? <><Err msg={err} /><button type="button" onClick={load}>Try again</button></> : <p className="dim" role="status">Loading…</p>}
+      </section>
+    );
+  }
+
+  const placed = new Set<string>(); // sections shown in a group below; the rest go under "Other"
+  const coreForm = (id: string) => {
+    placed.add(id);
+    const c = all.core.find((x) => x.section.id === id);
+    return c && { section: c.section, values: c.values, url: `/api/settings/core/${id}` };
+  };
+  const core = (id: string, note?: ReactNode) => {
+    const form = coreForm(id);
+    return form && <ServiceCard key={id} id={id} {...form} note={note} />;
+  };
+  // One card per PC that has this module.
+  const agent = (id: string, note?: ReactNode) => {
+    placed.add(`agent/${id}`);
+    return all.agents.flatMap((a) => a.sections.filter((c) => c.section.id === id).map((c) => (
+      <ServiceCard key={`${a.agentId}/${id}`} id={`${a.agentId}/${id}`} section={c.section} values={c.values} badge={`PC: ${a.agentId}`}
+        url={`/api/settings/agent/${encodeURIComponent(a.agentId)}/${id}`} note={note} />
+    )));
+  };
+  const updates = coreForm('updates'), login = coreForm('auth');
+
+  const groups = (
+    <>
+      <Group title="General">
+        <UpdatesCard>{updates && <ServiceForm {...updates} />}</UpdatesCard>
+        <Appearance />
+        <Account>{login && <ServiceForm {...login} />}</Account>
+      </Group>
+      <Group title="PCs and stats">
+        <SpecsCard />
+        <Pcs />
+        {core('history')}
+        {core('processes')}
+        {core('network')}
+        {agent('fans', (
+          <p className="hint">
+            Profiles and control: <button type="button" className="link inline" onClick={() => go('fans')}>Fans</button>.
+            Which fans are shown, and their names: <button type="button" className="link inline" onClick={() => go('stats')}>Stats</button> → Fans → Customize.
+          </p>
+        ))}
+      </Group>
+      <Group title="Terminal, remote and actions">
+        {core('terminal')}
+        {agent('terminal')}
+        {agent('remote')}
+        {agent('actions')}
+        <ActionsShown />
+      </Group>
+      <Group title="Alerts">
+        {core('alerts')}
+        {core('email', <EmailCheck />)}
+      </Group>
+      <Group title="Access and log">
+        <AiAccess />
+        <Audit />
+      </Group>
+    </>
+  );
+  // A new service shows up here by itself until it gets a place above.
+  const otherCore = all.core.map((c) => c.section.id).filter((id) => !placed.has(id));
+  const otherAgent = [...new Set(all.agents.flatMap((a) => a.sections.map((c) => c.section.id)))].filter((id) => !placed.has(`agent/${id}`));
 
   return (
     <section>
-      <div className="cols" style={{ marginTop: 0 }}>
-        <SpecsCard />
-        <Account />
-        <UpdatesCard />
-        <Appearance />
-        <Card title="Where else">
-          <div className="field">Fans shown + their names <span>Stats tab → Fans → Customize</span></div>
-          <div className="field">Fan profiles, which fan uses which <span>Fans tab</span></div>
-        </Card>
-        {err && <p className="err">{err}</p>}
-        {all?.core.map((c) => (
-          <ServiceCard key={c.section.id} section={c.section} values={c.values} badge="all devices" url={`/api/settings/core/${c.section.id}`} />
-        ))}
-        {all?.agents.flatMap((a) => a.sections.map((c) => (
-          <ServiceCard key={`${a.agentId}/${c.section.id}`} section={c.section} values={c.values} badge={`PC: ${a.agentId}`}
-            url={`/api/settings/agent/${encodeURIComponent(a.agentId)}/${c.section.id}`} />
-        )))}
-        <Pcs />
-        <AiAccess />
-        <Audit />
-        <ActionsShown />
+      <div className="row set-top">
+        <p className="hint">Settings apply to every device and PC, unless a block says otherwise.</p>
+        <button type="button" className="small" disabled={!openCards.length} onClick={closeAllFolds}>Close all</button>
       </div>
+      {groups}
+      {otherCore.length + otherAgent.length > 0 && <Group title="Other">{otherCore.map((id) => core(id))}{otherAgent.map((id) => agent(id))}</Group>}
     </section>
   );
 }
 
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  return <div className="set-group"><h2>{title}</h2>{children}</div>;
+}
+
 // ---------- one service section, rendered from its schema ----------
-function ServiceCard({ section, values, badge, url }: { section: Section; values: Values; badge: string; url: string }) {
+type ServiceProps = { section: Section; values: Values; url: string };
+
+// A section whose first field is an on/off switch shows On or Off (as saved) in the header.
+function ServiceCard({ id, badge, note, ...form }: ServiceProps & { id: string; badge?: string; note?: ReactNode }) {
+  const [saved, setSaved] = useState<Values>(form.values);
+  const first = form.section.fields[0];
+  const right = (
+    <>
+      {first?.type === 'bool' && <OnOff on={!!saved[first.key]} />}
+      {badge && <span className="badge">{badge}</span>}
+    </>
+  );
+  return (
+    <Fold id={id} title={form.section.title} right={right}>
+      <ServiceForm {...form} onSaved={setSaved} />
+      {note}
+    </Fold>
+  );
+}
+
+const OnOff = ({ on }: { on: boolean }) => <span className={`chip ${on ? 'ok' : 'off'}`}>{on ? 'On' : 'Off'}</span>;
+
+function ServiceForm({ section, values, url, onSaved }: ServiceProps & { onSaved?: (v: Values) => void }) {
   const { reloadCoreCfg } = useApp();
+  const [saved, setSaved] = useState<Values>(values);
   const [v, setV] = useState<Values>(values);
   const [msg, setMsg] = useState('');
+  const [err, setErr] = useState('');
+  const unsaved = section.fields.some((f) => v[f.key] !== saved[f.key]);
+  useUnsaved(unsaved ? `Your changes in "${section.title}" are not saved yet.` : '');
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     try {
-      setV(await api<Values>(url, { method: 'PUT', body: v }));
-      setMsg('Saved.');
+      const now = await api<Values>(url, { method: 'PUT', body: v });
+      setV(now); setSaved(now); onSaved?.(now);
+      setMsg('Saved.'); setErr('');
       reloadCoreCfg();
-    } catch (err) { setMsg(errorText(err)); }
+    } catch (x) { setMsg(''); setErr(`Not saved: ${errorText(x)}`); }
   };
   return (
-    <form className="card" onSubmit={submit}>
-      <div className="card-h"><h2>{section.title}</h2><span className="badge">{badge}</span></div>
-      {section.help && <p className="hint" style={{ marginTop: 0 }}>{section.help}</p>}
-      {section.fields.map((f) => <FieldInput key={f.key} f={f} value={v[f.key]} set={(x) => setV({ ...v, [f.key]: x })} />)}
-      <div className="row"><button className="primary">Save</button><span className="hint">{msg}</span></div>
+    <form onSubmit={submit}>
+      {section.help && <p className="hint">{section.help}</p>}
+      {section.fields.map((f) => <FieldInput key={f.key} f={f} value={v[f.key]} set={(x) => { setV({ ...v, [f.key]: x }); setMsg(''); }} />)}
+      <div className="row"><button className={unsaved ? 'primary' : ''}>Save</button><span className="hint" role="status">{msg}</span></div>
+      <Err msg={err} />
     </form>
+  );
+}
+
+// Below the email settings: what is still missing (email on, but nothing can be sent), and a test with the saved settings.
+function EmailCheck() {
+  const { coreCfg } = useApp();
+  const email = coreCfg?.email;
+  const [msg, setMsg] = useState('');
+  const [err, setErr] = useState('');
+  if (!email?.enabled) return null;
+  const missing = [!email.host && 'SMTP server', !email.from && 'From address', !email.to && 'Send to'].filter(Boolean);
+  if (missing.length) return <p className="warn" role="status">Email is on, but nothing can be sent yet. Still empty: {missing.join(', ')}.</p>;
+  const test = async () => {
+    setMsg('Sending…'); setErr('');
+    try { setMsg(`Test email ${(await api<{ result: string }>('/api/alerts/test-email', { method: 'POST' })).result}.`); }
+    catch (e) { setMsg(''); setErr(errorText(e)); }
+  };
+  return (
+    <>
+      <div className="row"><button type="button" onClick={test}>Send test email</button><span className="hint" role="status">{msg || 'Uses the saved settings.'}</span></div>
+      <Err msg={err} />
+    </>
   );
 }
 
@@ -78,13 +190,22 @@ function FieldInput({ f, value, set }: { f: Field; value: Values[string]; set: (
     return <><label className="row" style={{ margin: 0 }}><input type="checkbox" checked={!!value} onChange={(e) => set(e.target.checked)} /> {f.label}</label>{help}</>;
   }
   let el;
-  if (f.type === 'int') el = <input type="number" min={f.min} max={f.max} step={1} value={String(value)} onChange={(e) => set(Number(e.target.value))} />;
+  if (f.type === 'int') el = <IntInput f={f} value={Number(value)} set={set} />;
   else if (f.type === 'enum') el = <select value={String(value)} onChange={(e) => set(e.target.value)}>{f.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>;
   else if (f.type === 'time') el = <input type="time" value={String(value)} onChange={(e) => set(e.target.value)} />;
   else if (f.type === 'days') el = <DaysInput value={String(value)} set={set} />;
   else if (f.type === 'secret') el = <SecretInput value={String(value)} max={f.maxLength} set={set} />;
   else el = <input type="text" maxLength={f.maxLength} value={String(value)} onChange={(e) => set(e.target.value)} />;
-  return <><label className="field">{f.label}{f.type === 'int' && f.unit ? ` (${f.unit})` : ''} {el}</label>{help}</>;
+  return <><label className="field">{f.label}{f.type === 'int' ? ` (${f.min} to ${f.max}${f.unit ? ` ${f.unit}` : ''})` : ''} {el}</label>{help}</>;
+}
+
+// Number field: keeps the text while typing, so it can be emptied. Empty = NaN, and the browser asks for a number on Save.
+function IntInput({ f, value, set }: { f: Field & { type: 'int' }; value: number; set: (v: number) => void }) {
+  const [text, setText] = useState(String(value));
+  return (
+    <input type="number" required min={f.min} max={f.max} step={1} value={text}
+      onChange={(e) => { setText(e.target.value); set(e.target.value === '' ? NaN : Number(e.target.value)); }} />
+  );
 }
 
 // Password field: the stored one never comes back from core (it sends SECRET_SET). Typing replaces it,
@@ -117,41 +238,47 @@ function DaysInput({ value, set }: { value: string; set: (v: string) => void }) 
 function Appearance() {
   const theme = useTheme(), view = useView();
   return (
-    <Card title="Appearance" right={<span className="badge">this device</span>}>
+    <Fold id="appearance" title="Appearance" right={<span className="badge">this device</span>}>
       <div className="field">Theme <Seg value={theme} options={[['', 'Auto'], ['dark', 'Dark'], ['light', 'Light']]} onChange={setTheme} /></div>
       <div className="field">History charts <Seg value={view} options={[['list', 'List'], ['grid', 'Grid']]} onChange={setView} /></div>
-    </Card>
+    </Fold>
   );
 }
 
 // ---------- account ----------
-function Account() {
+// children = the "Stay logged in" form
+function Account({ children }: { children?: ReactNode }) {
   const [cur, setCur] = useState(''), [next, setNext] = useState(''), [next2, setNext2] = useState('');
   const [msg, setMsg] = useState('');
+  const [err, setErr] = useState('');
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (next !== next2) return setMsg('The two new passwords are different.');
+    setMsg(''); setErr('');
+    if (next !== next2) return setErr('The two new passwords are different.');
     try {
       await api('/api/password', { method: 'POST', body: { current: cur, next } });
       setCur(''); setNext(''); setNext2('');
       setMsg('Password changed. Other devices are logged out.');
-    } catch (err) { setMsg(errorText(err)); }
+    } catch (x) { setErr(`Password not changed: ${errorText(x)}`); }
   };
   const logoutAll = async () => {
     if (!(await ask({ title: 'Log out every device?', body: 'This one too. Each device needs the password again.', ok: 'Log out all devices', danger: true }))) return;
-    try { await api('/api/sessions/logout-all', { method: 'POST' }); } catch (err) { return setMsg(errorText(err)); }
+    try { await api('/api/sessions/logout-all', { method: 'POST' }); } catch (x) { return setErr(errorText(x)); }
     goLogin();
   };
   return (
-    <form className="card" onSubmit={submit}>
-      <div className="card-h"><h2>Account</h2></div>
-      <label className="field">Current password <input type="password" autoComplete="current-password" required value={cur} onChange={(e) => setCur(e.target.value)} /></label>
-      <label className="field">New password <input type="password" autoComplete="new-password" required value={next} onChange={(e) => setNext(e.target.value)} /></label>
-      <label className="field">Repeat new password <input type="password" autoComplete="new-password" required value={next2} onChange={(e) => setNext2(e.target.value)} /></label>
-      <div className="row"><button className="primary">Change password</button><button type="button" onClick={logoutAll}>Log out all devices</button></div>
-      <p className="hint">Changing the password logs out every other device.</p>
-      {msg && <p className="hint">{msg}</p>}
-    </form>
+    <Fold id="account" title="Account">
+      <form onSubmit={submit}>
+        <label className="field">Current password <input type="password" autoComplete="current-password" required value={cur} onChange={(e) => setCur(e.target.value)} /></label>
+        <label className="field">New password <input type="password" autoComplete="new-password" required value={next} onChange={(e) => setNext(e.target.value)} /></label>
+        <label className="field">Repeat new password <input type="password" autoComplete="new-password" required value={next2} onChange={(e) => setNext2(e.target.value)} /></label>
+        <div className="row"><button className={cur || next ? 'primary' : ''}>Change password</button><button type="button" onClick={logoutAll}>Log out all devices</button></div>
+        <p className="hint">Changing the password logs out every other device.</p>
+        <p className="hint" role="status">{msg}</p>
+        <Err msg={err} />
+      </form>
+      {children}
+    </Fold>
   );
 }
 
@@ -164,15 +291,15 @@ function ActionsShown() {
   const toggle = (name: string, shown: boolean) =>
     setHiddenActions(shown ? hiddenActions.filter((h) => h !== name) : [...hiddenActions, name]).then(() => setErr(''), (e) => setErr(`Not saved: ${errorText(e)}`));
   return (
-    <Card title="Actions" right={<span className="badge">all devices</span>}>
-      <p className="hint" style={{ marginTop: 0 }}>Untick buttons you don't want on the Actions tab.</p>
+    <Fold id="action-buttons" title="Buttons on the Actions tab">
+      <p className="hint">Untick the buttons you don't use.</p>
       <div className="custom" style={{ border: 0, margin: 0, padding: 0 }}>
         {list.map((a) => (
           <label key={a.name}><input type="checkbox" checked={!hiddenActions.includes(a.name)} onChange={(e) => toggle(a.name, e.target.checked)} /> {a.label}</label>
         ))}
       </div>
       <Err msg={err} />
-    </Card>
+    </Fold>
   );
 }
 
@@ -198,8 +325,8 @@ function Pcs() {
   };
 
   return (
-    <Card title="PCs" right={<span className="badge">all devices</span>}>
-      <p className="hint" style={{ marginTop: 0 }}>Each PC runs the agent with its own token. Add one here, then put the two lines in that PC's agent env file.</p>
+    <Fold id="pcs" title="PCs">
+      <p className="hint">Each PC runs the agent with its own token. Add one here, then put the two lines in that PC's agent env file.</p>
       <div className="list">
         {pcs.map((p) => (
           <div className="item" key={p.id}>
@@ -211,18 +338,19 @@ function Pcs() {
         {!pcs.length && <p className="hint">No PCs added yet. {agents.length > 0 && `Connected now with the start-up token: ${agents.map((a) => a.id).join(', ')}.`}</p>}
       </div>
       <form className="row" onSubmit={add}>
-        <input placeholder="PC name, e.g. legion-go" maxLength={60} required value={name} onChange={(e) => setName(e.target.value)} />
+        <input aria-label="PC name" placeholder="PC name, e.g. legion-go" maxLength={60} required value={name} onChange={(e) => setName(e.target.value)} />
         <button className="primary small">Add PC</button>
       </form>
       <Err msg={err} />
       {added && (
         <div>
-          <p className="hint"><b>Added {added.id}.</b> Put these lines in the agent's env file on that PC
-            (here: <code>~/.config/pc-dashboard/dev.env</code>), then restart the agent. The token is shown only now.</p>
+          <p className="hint"><b>Added {added.id}.</b> On that PC, put these lines in <code>~/.config/pc-dashboard/pc-dashboard.env</code>. The token is shown only now.</p>
           <FixBox command={added.env} pre />
+          <p className="hint">Then restart its agent:</p>
+          <FixBox command="systemctl --user restart pc-dashboard-agent" />
         </div>
       )}
-    </Card>
+    </Fold>
   );
 }
 
@@ -247,12 +375,11 @@ function AiAccess() {
   };
 
   return (
-    <Card title="AI access" right={<span className="badge">all devices</span>}>
-      <p className="hint" style={{ marginTop: 0 }}>
+    <Fold id="ai" title="AI access" right={info ? <OnOff on={info.enabled} /> : err && <span className="chip off">couldn't check</span>}>
+      <p className="hint">
         Lets an AI chat app or agent (Open WebUI, Claude, your own code) <b>read</b> this dashboard: live stats, history,
         processes, fans, alerts and the activity log. It can't change anything. It uses MCP (Streamable HTTP) with a token.
       </p>
-      <div className="field">Status <span className={`chip ${info?.enabled ? 'ok' : 'off'}`}>{info?.enabled ? 'On' : 'Off'}</span></div>
       {info?.enabled && <div className="field">Token made <span>{info.created ? dateTime(info.created) : '?'} · last used {info.lastUsed ? dateTime(info.lastUsed) : 'not since restart'}</span></div>}
       <p className="hint">Server URL (type: MCP Streamable HTTP, auth: Bearer token)</p>
       <FixBox command={url} />
@@ -267,39 +394,41 @@ function AiAccess() {
           <FixBox command={token} />
         </div>
       )}
-    </Card>
+    </Fold>
   );
 }
 
 // ---------- activity log (logins, settings, commands, terminal sessions) ----------
 function Audit() {
+  const open = useOpenFolds().includes('log');
   const [q, setQ] = useState('');
   const [rows, setRows] = useState<AuditRow[]>([]);
   const load = (filter: string) => api<AuditRow[]>(`/api/audit?limit=200&q=${encodeURIComponent(filter.trim())}`).then(setRows).catch(() => {});
-  useEffect(() => {
-    const t = setTimeout(() => load(q), 300);
+  useEffect(() => { // fresh rows every time the card opens
+    if (!open) return;
+    const t = setTimeout(() => load(q), q ? 300 : 0);
     return () => clearTimeout(t);
-  }, [q]);
+  }, [q, open]);
   return (
-    <Card title="Activity log" right={<span className="badge">all devices</span>} style={{ gridColumn: '1 / -1' }}>
+    <Fold id="log" title="Activity log">
       <div className="row">
-        <input type="search" placeholder="Filter: login, fans, terminal, settings…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input type="search" aria-label="Filter the activity log" placeholder="Filter: login, fans, terminal, settings…" value={q} onChange={(e) => setQ(e.target.value)} />
         <button className="small" onClick={() => load(q)}>Refresh</button>
       </div>
       <div className="table-wrap" style={{ maxHeight: 420, overflow: 'auto' }}>
-        <table>
+        <table className="audit">
           <thead><tr><th>When</th><th>Event</th><th className="hide-sm">Details</th></tr></thead>
           <tbody>
             {rows.map((r, i) => (
               <tr key={`${r.ts}-${i}`}>
                 <td className="dim">{dateTime(r.ts, true)}</td>
-                <td><span className="name">{r.event}</span><small>{r.who ?? ''}</small></td>
+                <td><span className="name">{r.event}</span><small>{r.who ?? ''}</small>{r.detail && <small className="sm-only">{r.detail}</small>}</td>
                 <td className="hide-sm"><small>{r.detail ?? ''}</small></td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-    </Card>
+    </Fold>
   );
 }

@@ -1,5 +1,7 @@
 // Small building blocks shared by the pages. Plain components, no styling logic beyond class names.
-import { useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { setFoldOpen, useOpenFolds } from './prefs.ts';
+import { UnsavedCount } from './unsaved.tsx';
 import { LEVEL_TEXT, level, n0, type Limits } from './format.ts';
 
 export function Bar({ pct, cls = '' }: { pct: number | null | undefined; cls?: string }) {
@@ -20,7 +22,7 @@ export function Seg<T extends string>({ value, options, onChange }: { value: T; 
   return (
     <span className="seg">
       {options.map(([v, label]) => (
-        <button key={v} type="button" className={v === value ? 'on' : ''} onClick={() => onChange(v)}>{label}</button>
+        <button key={v} type="button" className={v === value ? 'on' : ''} aria-pressed={v === value} onClick={() => onChange(v)}>{label}</button>
       ))}
     </span>
   );
@@ -62,5 +64,37 @@ export function Card({ title, right, children, className = '', style }: { title?
       {title != null && <div className="card-h"><h2>{title}</h2>{right}</div>}
       {children}
     </div>
+  );
+}
+
+// A full-width card that opens and closes (Settings). Closed by default; what is open is remembered on this device.
+// The content stays mounted while closed, so nothing typed is lost; a form inside that calls useUnsaved() puts a
+// "not saved" chip in the header. A link to #<id> opens the card and goes there, once.
+export function Fold({ id, title, right, children }: { id: string; title: ReactNode; right?: ReactNode; children: ReactNode }) {
+  const open = useOpenFolds().includes(id);
+  const [unsaved, setUnsaved] = useState(0); // forms inside with unsaved changes
+  const head = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const jump = () => {
+      if (location.hash !== `#${id}`) return;
+      history.replaceState(null, '', location.pathname); // a reload must not open it again
+      setFoldOpen(id, true);
+      head.current?.scrollIntoView({ block: 'center' });
+      head.current?.focus();
+    };
+    jump();
+    addEventListener('hashchange', jump);
+    return () => removeEventListener('hashchange', jump);
+  }, [id]);
+  return (
+    <details className="card fold" id={id} open={open} onToggle={(e) => {
+      if (e.target === e.currentTarget && e.currentTarget.open !== open) setFoldOpen(id, e.currentTarget.open); // not a <details> inside this one
+    }}>
+      <summary ref={head}>
+        <h3>{title}</h3>
+        {(unsaved > 0 || right) && <span className="fold-right">{unsaved > 0 && <span className="chip warm">not saved</span>}{right}</span>}
+      </summary>
+      <div className="fold-body"><UnsavedCount.Provider value={setUnsaved}>{children}</UnsavedCount.Provider></div>
+    </details>
   );
 }

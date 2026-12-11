@@ -46,9 +46,10 @@ export function App() {
   }, [page]);
   useEffect(() => { document.title = `${dev ? 'DEV · ' : ''}${TITLES[page]} · PC Dashboard`; }, [page, dev]);
 
-  const go = async (p: Page) => {
+  // card = a Settings card to open (#id in the address, see Fold)
+  const go = async (p: Page, card = '') => {
     if (p !== page && !(await okToLeave())) return;
-    if (location.pathname !== `/${p}`) history.pushState(null, '', `/${p}`);
+    if (location.pathname !== `/${p}`) history.pushState(null, '', `/${p}${card && `#${card}`}`);
     setPage(p);
   };
 
@@ -63,7 +64,7 @@ export function App() {
     <>
       <header>
         <span className="brand">PC Dash</span>
-        {dev && <span className="dev-badge" title={`Development copy on port ${location.port || 443}`}>DEV :{location.port || 443}</span>}
+        {dev && <span className="dev-badge" title={`Development copy on port ${location.port || 443}`}>DEV<span className="hide-sm"> :{location.port || 443}</span></span>}
         <select aria-label="PC" value={agentId} onChange={async (e) => { const id = e.target.value; if (await okToLeave()) setAgentId(id); }}>
           {agents.length ? agents.map((a) => <option key={a.id} value={a.id}>{a.id}</option>) : <option value="">no PC online</option>}
         </select>
@@ -80,6 +81,7 @@ export function App() {
         ))}
       </nav>
       <main>
+        <h1 className="sr-only">{TITLES[page]}</h1>
         {off && (
           <p className="warn cap-off">
             {off.title} isn't available on {agentId}: {off.available.reason}
@@ -93,8 +95,8 @@ export function App() {
         <Terminal visible={page === 'terminal'} />
         {page === 'remote' && <Remote />}
         {page === 'actions' && <Actions />}
-        {page === 'alerts' && <Alerts openSettings={() => go('settings')} />}
-        {page === 'settings' && <Settings />}
+        {page === 'alerts' && <Alerts openSettings={(card) => go('settings', card)} />}
+        {page === 'settings' && <Settings go={go} />}
       </main>
       <Toasts open={() => go('alerts')} />
     </>

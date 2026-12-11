@@ -1,13 +1,13 @@
 // Settings → Updates card: versions of the dashboard and of each PC, the newest release on the channel,
 // and an Update button per PC (by hand only, nothing updates itself). The PC's agent runs install.sh in the
 // background; the page watches the agents list until that PC comes back with the new version.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { FIRST_SELF_UPDATE, REPO, compareVersions, type UpdateInfo, type UpdatesReply, type UpdateStarted } from '../../../shared/updates.ts';
 import { api, cmd, errorText } from '../api.ts';
 import { useApp } from '../state.tsx';
 import { dateTime } from '../format.ts';
 import { ask } from '../dialog.tsx';
-import { Card, Err, FixBox } from '../ui.tsx';
+import { Err, FixBox, Fold } from '../ui.tsx';
 
 const WAIT_MS = 2 * 60e3;
 type Run = { target: string; back: boolean; started: number; log: string; failed?: string };
@@ -15,8 +15,9 @@ type Run = { target: string; back: boolean; started: number; log: string; failed
 // The installer line for PCs whose agent can't update itself (older than this feature).
 const installLine = (tag: string) => `curl -fsSL https://github.com/${REPO}/releases/download/${tag}/install.sh | PCD_VERSION=${tag} bash`;
 
-export function UpdatesCard() {
-  const { agents } = useApp();
+// children = the settings form (channel, automatic checks); saving it changes coreCfg, which loads the versions again.
+export function UpdatesCard({ children }: { children?: ReactNode }) {
+  const { agents, coreCfg } = useApp();
   const [u, setU] = useState<UpdatesReply | null>(null);
   const [info, setInfo] = useState<Record<string, UpdateInfo | 'old'>>({});
   const [runs, setRuns] = useState<Record<string, Run>>({});
@@ -24,7 +25,7 @@ export function UpdatesCard() {
   const [err, setErr] = useState('');
 
   const load = useCallback(() => api<UpdatesReply>('/api/updates').then(setU).catch((e) => setErr(errorText(e))), []);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); }, [load, coreCfg]);
 
   // Ask each PC once whether it can update itself (agents older than this feature don't know the command).
   const ids = agents.map((a) => `${a.id}@${a.version}`).join(',');
@@ -83,9 +84,15 @@ export function UpdatesCard() {
     } catch (e) { setRuns((m) => ({ ...m, [id]: { ...run, log: '', failed: errorText(e) } })); }
   };
 
-  const newerThanCore = !!latest && !!u && compareVersions(latest.version, u.coreVersion) > 0;
+  // Header chip: only what is known. Behind = the dashboard or any connected PC.
+  const behind = !!latest && !!u && [u.coreVersion, ...agents.map((a) => a.version)].some((v) => compareVersions(latest.version, v) > 0);
+  const state: [cls: string, text: string] | null = behind ? ['hot', 'update available']
+    : err || u?.error ? ['off', "couldn't check"]
+      : !u ? null
+        : latest ? ['ok', 'up to date']
+          : ['off', u.checkOn ? 'not checked yet' : 'checks off'];
   return (
-    <Card title="Updates" right={<span className={`chip ${newerThanCore ? 'hot' : 'ok'}`}>{newerThanCore ? 'update available' : 'up to date'}</span>}>
+    <Fold id="updates" title="Updates" right={state && <span className={`chip ${state[0]}`}>{state[1]}</span>}>
       {u && (
         <p className="hint" style={{ marginTop: 0 }}>
           Dashboard runs <b>{u.coreVersion}</b>. Newest {u.channel} release: <b>{latest ? latest.version : 'not known yet'}</b>
@@ -154,7 +161,7 @@ export function UpdatesCard() {
           {agents.length > 1 && <p className="hint">Update the PC that runs the dashboard first.</p>}
         </div>
       )}
-      <p className="hint">Nothing updates by itself. Channel and automatic checks: the Updates section below.</p>
-    </Card>
+      {children}
+    </Fold>
   );
 }

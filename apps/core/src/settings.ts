@@ -8,7 +8,7 @@ import { withDefaults, validateSection, type Section, type Values } from '../../
 
 export const CORE_SECTIONS: Section[] = [
   {
-    id: 'auth', title: 'Login', fields: [
+    id: 'auth', title: 'Stay logged in', fields: [
       { key: 'sessionHours', label: 'Stay logged in for', type: 'int', min: 1, max: 720, unit: 'hours', default: 12 },
     ],
   },
@@ -19,7 +19,7 @@ export const CORE_SECTIONS: Section[] = [
     ],
   },
   {
-    id: 'terminal', title: 'Terminal', fields: [
+    id: 'terminal', title: 'Terminal access', fields: [
       { key: 'enabled', label: 'Terminal on', help: 'Off = nobody can open a shell from the browser.', type: 'bool', default: true },
       { key: 'maxSessions', label: 'Open sessions at most', type: 'int', min: 1, max: 10, default: 4 },
       { key: 'lockMinutes', label: 'Ask the password again after no typing for', help: '0 = never. Shells keep running while locked.', type: 'int', min: 0, max: 240, unit: 'minutes', default: 15 },
@@ -41,7 +41,7 @@ export const CORE_SECTIONS: Section[] = [
     ],
   },
   {
-    id: 'alerts', title: 'Alerts: quiet hours',
+    id: 'alerts', title: 'Quiet hours',
     help: 'During quiet hours alerts are only logged and shown in open pages: no notifications, no emails. Rules marked "Ignore quiet hours" still come through. Times are the clock of the PC this dashboard runs on.',
     fields: [
       { key: 'quietOn', label: 'Quiet hours on', type: 'bool', default: false },
@@ -52,7 +52,7 @@ export const CORE_SECTIONS: Section[] = [
   },
   {
     id: 'updates', title: 'Updates',
-    help: 'The dashboard asks GitHub for new releases every 6 hours. Nothing is installed by itself: you press Update for each PC (Settings → Updates).',
+    help: 'The dashboard asks GitHub for new releases every 6 hours. Nothing is installed by itself: you press Update for each PC.',
     fields: [
       { key: 'check', label: 'Check for new releases', help: 'Off = the dashboard never contacts GitHub.', type: 'bool', default: true },
       {
@@ -64,7 +64,7 @@ export const CORE_SECTIONS: Section[] = [
   },
   {
     id: 'email', title: 'Email (SMTP)',
-    help: 'Alert emails go out through your mail provider\'s SMTP server. Use "Send test email" on the Alerts page to check these settings.',
+    help: 'Alert emails go out through your mail provider\'s SMTP server. Once they are saved, "Send test email" checks these settings.',
     fields: [
       { key: 'enabled', label: 'Send alert emails', type: 'bool', default: false },
       { key: 'host', label: 'SMTP server', help: 'For example smtp.yourdomain.com', type: 'string', maxLength: 200, default: '' },
