@@ -6,7 +6,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Sample } from '../../shared/protocol.ts';
 import type { AgentSummary, SettingsReply } from '../../shared/api.ts';
-import { NO_EDITS, mergeSpecs, type AllSpecEdits, type SpecEdits, type SpecRow } from '../../shared/specs.ts';
+import { mergeSpecs, type AllSpecEdits, type SpecEdits, type SpecRow } from '../../shared/specs.ts';
 import type { Values } from '../../shared/settings.ts';
 import type { AlertEvent, Firing } from '../../shared/alerts.ts';
 import { api, isLeaving } from './api.ts';
@@ -40,7 +40,7 @@ type App = {
   setFanPrefs: (p: FanPrefs) => Promise<void>;
   driveLabels: Record<string, string>;
   specs: SpecRow[];        // the selected PC's specs, with the user's changes
-  specEdits: SpecEdits;
+  specEdits: SpecEdits | null; // null = not loaded yet
   setSpecEdits: (e: SpecEdits) => Promise<void>;
   hiddenActions: string[];
   setHiddenActions: (h: string[]) => Promise<void>;
@@ -73,7 +73,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [coreCfg, setCoreCfg] = useState<Record<string, Values>>({});
   const [fanPrefs, setFanPrefsState] = useState<FanPrefs>({ shown: null, labels: {} });
   const [driveLabels, setDriveLabels] = useState<Record<string, string>>({});
-  const [allSpecEdits, setAllSpecEdits] = useState<AllSpecEdits>({});
+  const [allSpecEdits, setAllSpecEdits] = useState<AllSpecEdits | null>(null);
   const [hiddenActions, setHiddenActionsState] = useState<string[]>([]);
   const [firing, setFiring] = useState<Firing[]>([]);
   const [logTick, setLogTick] = useState(0);
@@ -191,12 +191,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const agent = agents.find((a) => a.id === agentId);
   const labels = agent?.labels ?? { fans: {}, nvme: {} };
-  const specEdits = allSpecEdits[agentId] ?? NO_EDITS;
-  const specs = mergeSpecs(agent?.specs, specEdits);
+  const specEdits = allSpecEdits && (allSpecEdits[agentId] ?? { values: {}, extra: [] });
+  const specs = mergeSpecs(agent?.specs, specEdits ?? undefined);
   const fanHeader = (id: string) => (id === 'gpu' ? 'Graphics card' : labels.fans[id] ?? id);
   const fanLabel = (id: string) => fanPrefs.labels[id] || (id === 'gpu' ? 'GPU fans' : fanHeader(id));
   const driveModel = (id: string) => labels.nvme[id] ?? id;
-  const driveLabel = (id: string) => driveLabels[id] || driveModel(id);
+  const driveLabel = (id: string) => specEdits?.values[id] || driveLabels[id] || driveModel(id);
 
   const value: App = {
     status, agents, agentId, setAgentId, agent, sample, sampleAt, stale, live, connected, send, onTerminal, onRemote, firing, onAlert, logTick, updateAvailable,

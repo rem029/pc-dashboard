@@ -1,6 +1,7 @@
-// Stats page: blocks (CPU, GPU, memory, power, drives, fans, top processes, history, PC specs) placed by the device's layout (statsLayout.ts).
+// Stats page: blocks (CPU, GPU, memory, power, drives, fans, top processes, history) placed by the device's layout (statsLayout.ts).
 import { useEffect, useMemo, useState } from 'react';
 import type { Sample } from '../../../shared/protocol.ts';
+import { cleanValues } from '../../../shared/specs.ts';
 import type { HistoryReply } from '../../../shared/api.ts';
 import { api, cmd, errorText } from '../api.ts';
 import { useApp } from '../state.tsx';
@@ -11,15 +12,20 @@ import { LineChart } from '../LineChart.tsx';
 import { setView, useLayout, useView } from '../prefs.ts';
 import { BLOCKS, cleanLayout, flexFor, type BlockId, type Layout } from '../statsLayout.ts';
 import { CellBar, EditBar, HiddenTray, RowTools, SepEdit, useLayoutDrag } from './StatsLayoutEdit.tsx';
-import { SpecsCard } from './Specs.tsx';
+import { TileNames } from './Specs.tsx';
 import { coresHint, groupProcs, withAppNames } from './procs.ts';
 import type { Page } from '../App.tsx';
 
 export function Stats({ go }: { go: (p: Page) => void }) {
-  const { sample, sampleAt, stale, connected, agentId } = useApp();
+  const { sample, sampleAt, stale, connected, agentId, agent, specEdits, setSpecEdits } = useApp();
   const saved = useLayout();
   const [draft, setDraft] = useState<Layout | null>(null); // set while editing: the page itself is the editor
+  const [names, setNames] = useState<Record<string, string>>({}); // part names typed while editing
   const editing = draft != null;
+  const closeEdit = () => { setDraft(null); setNames({}); };
+  const saveNames = async () => {
+    if (specEdits && Object.keys(names).length) await setSpecEdits({ ...specEdits, values: cleanValues(agent?.specs ?? [], { ...specEdits.values, ...names }) });
+  };
   const layout = draft ?? saved;
   const dnd = useLayoutDrag(layout, setDraft);
   const since = new Date(sampleAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -43,6 +49,7 @@ export function Stats({ go }: { go: (p: Page) => void }) {
             <div key={it.id} data-chip style={flexFor(it.w, 14)}
               className={`lcell${stale && STALE_GREY.has(it.id) ? ' stale' : ''}${dnd.liftedBlock === it.id ? ' lifted' : ''}${spot === ii ? ' drop-before' : ''}${spot === items.length && ii === items.length - 1 ? ' drop-after' : ''}`}>
               {editing && <CellBar dnd={dnd} ri={ri} ii={ii} id={it.id} w={it.w} />}
+              {editing && <TileNames id={it.id} names={names} set={setNames} />}
               <div className="lcell-body"><Block id={it.id} go={go} /></div>
             </div>
           ))}
@@ -60,7 +67,7 @@ export function Stats({ go }: { go: (p: Page) => void }) {
         </p>
       )}
       {editing
-        ? <EditBar draft={draft} onChange={setDraft} close={() => setDraft(null)} />
+        ? <EditBar draft={draft} onChange={setDraft} saveNames={saveNames} close={closeEdit} />
         : <div className="layout-bar"><button className="small" onClick={() => setDraft(cleanLayout(saved, true))}>Edit layout</button></div>}
       {editing && <HiddenTray dnd={dnd} render={(id) => <Block id={id} go={go} />} />}
       <div className={`layout${editing ? ' editing' : ''}${dnd.dragging === 'block' ? ' dragging-block' : ''}`} ref={dnd.listRef}>
@@ -86,7 +93,6 @@ function Block({ id, go }: { id: BlockId; go: (p: Page) => void }) {
       </Card>
     );
     case 'history': return <History />;
-    case 'specs': return <SpecsCard />;
   }
   if (!sample) return <div className="card tile"><span className="k">{BLOCKS[id]}</span><p className="dim">Waiting for the first reading…</p></div>;
   switch (id) {
@@ -166,14 +172,14 @@ function PowerTile({ s }: { s: Sample }) {
 }
 
 function DrivesTile({ s }: { s: Sample }) {
-  const { driveLabel, driveModel, driveLabels } = useApp();
+  const { driveLabel, driveModel } = useApp();
   return (
     <div className="card tile">
       <div className="top"><span className="k">Storage temps</span></div>
       <div className="list" style={{ marginTop: 8 }}>
         {Object.entries(s.nvme).map(([k, t]) => (
           <div className="drive" key={k}>
-            <span>{driveLabel(k)}<small>{driveLabels[k] ? driveModel(k) : ''}</small></span>
+            <span>{driveLabel(k)}<small>{driveLabel(k) !== driveModel(k) ? driveModel(k) : ''}</small></span>
             <TempChip v={t} lim={LIMITS.nvme} />
           </div>
         ))}

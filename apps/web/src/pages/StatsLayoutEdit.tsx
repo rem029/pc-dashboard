@@ -4,6 +4,8 @@
 // Keyboard: focus a handle, arrows move, Delete hides. Blocks not on the page wait in a tray as small live previews.
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { ask } from '../dialog.tsx';
+import { errorText } from '../api.ts';
+import { Err } from '../ui.tsx';
 import { setLayout } from '../prefs.ts';
 import {
   BLOCKS, WIDTHS, addRow, hideBlock, moveItem, moveItemToRow, moveRow, moveRowTo, placeBlock, removeItem, removeRow,
@@ -139,8 +141,13 @@ function findTarget(d: Drag, x: number, y: number, list: HTMLElement | null): Ta
 // ---------- pieces the Stats page puts around its blocks while editing ----------
 
 // Sticky bar at the top: what is going on + Save / Cancel.
-export function EditBar({ draft, onChange, close }: { draft: Layout; onChange: Change; close: () => void }) {
-  const save = () => { setLayout(draft); close(); };
+export function EditBar({ draft, onChange, saveNames, close }: { draft: Layout; onChange: Change; saveNames: () => Promise<void>; close: () => void }) {
+  const [err, setErr] = useState('');
+  const save = async () => {
+    try { await saveNames(); } catch (e) { setErr(`Names not saved: ${errorText(e)}`); return; }
+    setLayout(draft);
+    close();
+  };
   const reset = async () => {
     if (!(await ask({ title: 'Reset the Stats layout?', body: 'The page goes back to the default layout on this device.', ok: 'Reset', danger: true }))) return;
     setLayout(null);
@@ -154,11 +161,12 @@ export function EditBar({ draft, onChange, close }: { draft: Layout; onChange: C
         <button className="primary small" onClick={save}>Save</button>
       </div>
       <div className="edit-tools">
-        <span className="hint grow">Drag a block by its ⠿ bar. Drop between rows for a new row. Saved on this device only.</span>
+        <span className="hint grow">Drag a block by its ⠿ bar. Drop between rows for a new row. The layout is saved on this device only, part names on all devices.</span>
         <button className="small" onClick={() => onChange(addRow(draft, { type: 'row', items: [] }))}>+ Row</button>
         <button className="small" onClick={() => onChange(addRow(draft, { type: 'sep', label: '' }))}>+ Separator</button>
         <button className="small" onClick={reset}>Reset</button>
       </div>
+      <Err msg={err} />
     </>
   );
 }

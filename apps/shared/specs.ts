@@ -7,7 +7,11 @@ export type SpecEdits = {
 };
 export type AllSpecEdits = Record<string, SpecEdits>; // by agent id
 
-export const NO_EDITS: SpecEdits = { values: {}, extra: [] };
+// What to store: trimmed, without empty texts and texts equal to the found name.
+export function cleanValues(found: SpecRow[], values: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v.trim()] as const)
+    .filter(([k, v]) => v && v !== found.find((r) => r.key === k)?.value));
+}
 
 // The rows to show: the user's text wins over the found one, the added rows come last.
 export function mergeSpecs(found: SpecRow[] | undefined, edits: SpecEdits | undefined): SpecRow[] {

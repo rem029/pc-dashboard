@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { amdName, brand, cpuName, pciName, ramFromUdev } from '../apps/agent/src/modules/sensors/specs-linux.ts';
-import { mergeSpecs } from '../apps/shared/specs.ts';
+import { cleanValues, mergeSpecs } from '../apps/shared/specs.ts';
 
 test('cpu names lose the marketing marks', () => {
   assert.equal(cpuName('Intel(R) Core(TM) i7-14700K'), 'Intel Core i7-14700K');
@@ -40,4 +40,9 @@ test('the user\'s text wins, added rows come last', () => {
   const found = [{ key: 'cpu', label: 'Processor', value: 'A' }, { key: 'gpu', label: 'Graphics', value: 'B' }];
   assert.deepEqual(mergeSpecs(found, { values: { gpu: 'My card' }, extra: [{ label: 'Case', value: 'C' }] }).map((r) => r.value), ['A', 'My card', 'C']);
   assert.deepEqual(mergeSpecs(undefined, undefined), []);
+});
+
+test('only real changes are stored', () => {
+  const found = [{ key: 'cpu', label: 'Processor', value: 'A' }, { key: 'gpu', label: 'Graphics', value: 'B' }];
+  assert.deepEqual(cleanValues(found, { cpu: 'A', gpu: ' Mine ', old: '  ' }), { gpu: 'Mine' });
 });

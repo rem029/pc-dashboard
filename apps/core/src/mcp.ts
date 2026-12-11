@@ -59,7 +59,7 @@ const fanShown = (id: string, rpm: number | null) => {
   const shown = getJSON('ui.fans')?.shown;
   return Array.isArray(shown) ? shown.includes(id) : id === 'gpu' || (rpm ?? 0) > 0;
 };
-const driveName = (pc: string, id: string) => getJSON('ui.drives')?.labels?.[id] || agentLabels(pc)?.nvme[id] || id;
+const driveName = (pc: string, id: string) => getJSON('ui.specs')?.[pc]?.values?.[id] || getJSON('ui.drives')?.labels?.[id] || agentLabels(pc)?.nvme[id] || id;
 
 // Which PC: the one asked for, or the only one online.
 function pickPc(arg: unknown): string {

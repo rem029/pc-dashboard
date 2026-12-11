@@ -4,7 +4,7 @@
 //   /sys/class/drm + pci.ids     graphics cards
 //   /sys/block                   drives
 // Serial numbers are never read. Case, power supply, cooler and fan models have no id a PC could read:
-// the user adds those in the UI (Stats -> PC specs -> Edit).
+// the user adds those in the UI (Settings -> PC specs).
 import { cpus, release, totalmem } from 'node:os';
 import { realpathSync } from 'node:fs';
 import { hwmonByName, list, num, read } from '../../hwmon.ts';
@@ -121,8 +121,10 @@ function driveRows(): SpecRow[] {
     const model = read(`${path}/device/model`);
     const sectors = num(`${path}/size`); // always in 512-byte sectors
     if (!model || !sectors) continue;
-    let key = `drive-${slug(model)}`;
-    if (out.some((r) => r.key === key)) key += `-${d}`; // two of the same model
+    // NVMe: the same id as its temperature (linux.ts findDrives), so a name set here also shows on the Storage tile
+    const ctrl = d.replace(/n\d+$/, '');
+    let key = `${d.startsWith('nvme') ? 'nvme' : 'drive'}-${slug(model)}`;
+    if (out.some((r) => r.key === key)) key += `-${ctrl}`; // two of the same model
     out.push({ key, label: 'Drive', value: /\d\s?[GT]B\b/i.test(model) ? model : `${model} (${size(sectors * 512)})` });
   }
   return out;

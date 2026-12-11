@@ -42,7 +42,7 @@ test('moveItemToRow skips separators and lands at the end', () => {
 test('addItem refuses a block already placed; unused lists the rest', () => {
   const l: Layout = [{ type: 'row', items: [{ id: 'cpu', w: 'auto' }] }];
   assert.equal(addItem(l, 0, 'cpu'), l);
-  assert.deepEqual(unused(l), ['gpu', 'mem', 'power', 'drives', 'fans', 'procs', 'history', 'specs']);
+  assert.deepEqual(unused(l), ['gpu', 'mem', 'power', 'drives', 'fans', 'procs', 'history']);
   assert.deepEqual(unused(DEFAULT_LAYOUT), []);
 });
 
