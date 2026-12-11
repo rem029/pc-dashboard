@@ -17,7 +17,7 @@ import { listRegistered } from './registry.ts';
 import { history } from './history.ts';
 import { firingList, getRules, readLog } from './alerts.ts';
 import { audit, readAudit } from './audit.ts';
-import { mergeSpecs, type AllSpecEdits } from '../../shared/specs.ts';
+import { mergeSpecs, specText, type AllSpecEdits } from '../../shared/specs.ts';
 import { readBody } from './http.ts';
 
 const log = logger('mcp');
@@ -131,7 +131,7 @@ const TOOLS: Tool[] = [
     run: (a) => {
       const pc = pickPc(a.pc);
       const edits: AllSpecEdits = getJSON('ui.specs') ?? {};
-      return { pc, parts: mergeSpecs(agentList().find((x) => x.id === pc)?.specs, edits[pc]).map((r) => ({ part: r.label, name: r.value })) };
+      return { pc, parts: mergeSpecs(agentList().find((x) => x.id === pc)?.specs, edits[pc]).map((r) => ({ part: r.label, name: specText(r) })) };
     },
   },
   {

@@ -1,10 +1,11 @@
 // Stats page: blocks (CPU, GPU, memory, power, drives, fans, top processes, history) placed by the device's layout (statsLayout.ts).
-import { useEffect, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import type { Sample } from '../../../shared/protocol.ts';
 import { cleanValues } from '../../../shared/specs.ts';
 import type { HistoryReply } from '../../../shared/api.ts';
 import { api, cmd, errorText } from '../api.ts';
 import { useApp } from '../state.tsx';
+import { useUnsaved } from '../unsaved.tsx';
 import { LIMITS, ghz, n0, n1, usageLevel } from '../format.ts';
 import { Bar, Card, Err, Kv, Seg, TempChip } from '../ui.tsx';
 import { ask } from '../dialog.tsx';
@@ -16,12 +17,16 @@ import { TileNames } from './Specs.tsx';
 import { coresHint, groupProcs, withAppNames } from './procs.ts';
 import type { Page } from '../App.tsx';
 
+// Part names typed in Edit layout and not saved yet (by spec row key), so the tile shows them while typing.
+const TypedNames = createContext<Record<string, string>>({});
+
 export function Stats({ go }: { go: (p: Page) => void }) {
   const { sample, sampleAt, stale, connected, agentId, agent, specEdits, setSpecEdits } = useApp();
   const saved = useLayout();
   const [draft, setDraft] = useState<Layout | null>(null); // set while editing: the page itself is the editor
   const [names, setNames] = useState<Record<string, string>>({}); // part names typed while editing
   const editing = draft != null;
+  useUnsaved(Object.keys(names).length ? 'The part names you typed are not saved yet.' : '');
   const closeEdit = () => { setDraft(null); setNames({}); };
   const saveNames = async () => {
     if (specEdits && Object.keys(names).length) await setSpecEdits({ ...specEdits, values: cleanValues(agent?.specs ?? [], { ...specEdits.values, ...names }) });
@@ -60,6 +65,7 @@ export function Stats({ go }: { go: (p: Page) => void }) {
   };
 
   return (
+    <TypedNames.Provider value={names}>
     <section>
       {sample && stale && (
         <p className="warn stale-note" role="status">
@@ -77,6 +83,7 @@ export function Stats({ go }: { go: (p: Page) => void }) {
       </div>
       {dnd.ghost}
     </section>
+    </TypedNames.Provider>
   );
 }
 
@@ -107,7 +114,10 @@ function Block({ id, go }: { id: BlockId; go: (p: Page) => void }) {
 // ---------- tiles ----------
 // The part's name under a tile's title (from the PC specs).
 function PartName({ id }: { id: string }) {
-  const name = useApp().specs.find((r) => r.key === id)?.value;
+  const { agent, specs } = useApp();
+  const typed = useContext(TypedNames)[id];
+  // an emptied box = the found name, as it will be after saving
+  const name = typed == null ? specs.find((r) => r.key === id)?.value : typed.trim() || agent?.specs.find((r) => r.key === id)?.value;
   return name ? <div className="part" title={name}>{name}</div> : null;
 }
 
@@ -173,13 +183,15 @@ function PowerTile({ s }: { s: Sample }) {
 
 function DrivesTile({ s }: { s: Sample }) {
   const { driveLabel, driveModel } = useApp();
+  const typed = useContext(TypedNames);
+  const name = (k: string) => (typed[k] == null ? driveLabel(k) : typed[k].trim() || driveModel(k));
   return (
     <div className="card tile">
       <div className="top"><span className="k">Storage temps</span></div>
       <div className="list" style={{ marginTop: 8 }}>
         {Object.entries(s.nvme).map(([k, t]) => (
           <div className="drive" key={k}>
-            <span>{driveLabel(k)}<small>{driveLabel(k) !== driveModel(k) ? driveModel(k) : ''}</small></span>
+            <span>{name(k)}<small>{name(k) !== driveModel(k) ? driveModel(k) : ''}</small></span>
             <TempChip v={t} lim={LIMITS.nvme} />
           </div>
         ))}

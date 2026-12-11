@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { amdName, brand, cpuName, pciName, ramFromUdev } from '../apps/agent/src/modules/sensors/specs-linux.ts';
-import { cleanValues, mergeSpecs } from '../apps/shared/specs.ts';
+import { amdName, brand, cpuName, numbered, pciName, ramFromUdev } from '../apps/agent/src/modules/sensors/specs-linux.ts';
+import { cleanValues, mergeSpecs, specText } from '../apps/shared/specs.ts';
 
 test('cpu names lose the marketing marks', () => {
   assert.equal(cpuName('Intel(R) Core(TM) i7-14700K'), 'Intel Core i7-14700K');
@@ -45,4 +45,14 @@ test('the user\'s text wins, added rows come last', () => {
 test('only real changes are stored', () => {
   const found = [{ key: 'cpu', label: 'Processor', value: 'A' }, { key: 'gpu', label: 'Graphics', value: 'B' }];
   assert.deepEqual(cleanValues(found, { cpu: 'A', gpu: ' Mine ', old: '  ' }), { gpu: 'Mine' });
+});
+
+test('equal labels are numbered, single ones are not', () => {
+  const rows = ['Processor', 'Drive', 'Drive'].map((label, i) => ({ key: `k${i}`, label, value: 'x' }));
+  assert.deepEqual(numbered(rows).map((r) => r.label), ['Processor', 'Drive 1', 'Drive 2']);
+});
+
+test('a renamed part keeps its current version', () => {
+  const found = [{ key: 'os', label: 'System', value: 'Bazzite 43', detail: 'kernel 7.3' }];
+  assert.deepEqual(mergeSpecs(found, { values: { os: 'My OS' }, extra: [] }).map(specText), ['My OS (kernel 7.3)']);
 });

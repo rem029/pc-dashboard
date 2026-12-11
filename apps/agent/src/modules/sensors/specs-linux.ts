@@ -131,9 +131,19 @@ function driveRows(): SpecRow[] {
 }
 
 // ---------- all rows ----------
+// Three drives = "Drive 1", "Drive 2", "Drive 3"; a single one stays "Drive". Same for graphics cards.
+export function numbered(rows: SpecRow[]): SpecRow[] {
+  const seen: Record<string, number> = {};
+  return rows.map((r) => {
+    if (rows.filter((x) => x.label === r.label).length < 2) return r;
+    seen[r.label] = (seen[r.label] ?? 0) + 1;
+    return { ...r, label: `${r.label} ${seen[r.label]}` };
+  });
+}
+
 function find(): SpecRow[] {
   const rows: SpecRow[] = [];
-  const add = (key: string, label: string, value: string | null) => { if (value) rows.push({ key, label, value }); };
+  const add = (key: string, label: string, value: string | null, detail?: string) => { if (value) rows.push({ key, label, value, ...(detail && { detail }) }); };
   const dmi = (f: string) => filled(read(`${DMI}/${f}`));
 
   const model = dmi('product_name');
@@ -142,12 +152,12 @@ function find(): SpecRow[] {
   gpuNames().forEach((g, i) => add(i ? `gpu-${i + 1}` : 'gpu', 'Graphics', g));
   const board = dmi('board_name');
   const bios = dmi('bios_version');
-  add('board', 'Motherboard', board && `${[brand(dmi('board_vendor') ?? ''), board].filter(Boolean).join(' ')}${bios ? ` (BIOS ${bios})` : ''}`);
+  add('board', 'Motherboard', board && [brand(dmi('board_vendor') ?? ''), board].filter(Boolean).join(' '), bios ? `BIOS ${bios}` : undefined);
   add('ram', 'Memory', ramFromUdev(read('/run/udev/data/+dmi:id') ?? '') ?? `${Math.round(totalmem() / 2 ** 30)} GB`);
   rows.push(...driveRows());
   const os = read('/etc/os-release')?.match(/^PRETTY_NAME="?([^"\n]+)/m)?.[1];
-  add('os', 'System', `${os ?? 'Linux'} (kernel ${release()})`);
-  return rows;
+  add('os', 'System', os ?? 'Linux', `kernel ${release()}`);
+  return numbered(rows);
 }
 
 let cache: SpecRow[] | null = null;

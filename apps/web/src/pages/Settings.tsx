@@ -24,9 +24,9 @@ export function Settings() {
   return (
     <section>
       <div className="cols" style={{ marginTop: 0 }}>
+        <SpecsCard />
         <Account />
         <UpdatesCard />
-        <SpecsCard />
         <Appearance />
         <Card title="Where else">
           <div className="field">Fans shown + their names <span>Stats tab → Fans → Customize</span></div>

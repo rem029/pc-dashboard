@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { api, goLogin } from './api.ts';
 import type { AuthState } from '../../shared/api.ts';
 import { useApp } from './state.tsx';
+import { okToLeave } from './unsaved.tsx';
 import { setTheme, useTheme, type Theme } from './prefs.ts';
 import { Stats } from './pages/Stats.tsx';
 import { Processes } from './pages/Processes.tsx';
@@ -34,13 +35,18 @@ export function App() {
   useEffect(() => { api<AuthState>('/api/auth').then((a) => setDev(a.dev)).catch(() => {}); }, []);
 
   useEffect(() => {
-    const back = () => setPage(pageFromUrl());
+    const back = async () => {
+      const to = pageFromUrl();
+      if (to !== page && !(await okToLeave())) { history.pushState(null, '', `/${page}`); return; }
+      setPage(to);
+    };
     addEventListener('popstate', back);
     return () => removeEventListener('popstate', back);
-  }, []);
+  }, [page]);
   useEffect(() => { document.title = `${dev ? 'DEV · ' : ''}${TITLES[page]} · PC Dashboard`; }, [page, dev]);
 
-  const go = (p: Page) => {
+  const go = async (p: Page) => {
+    if (p !== page && !(await okToLeave())) return;
     if (location.pathname !== `/${p}`) history.pushState(null, '', `/${p}`);
     setPage(p);
   };
@@ -57,13 +63,13 @@ export function App() {
       <header>
         <span className="brand">PC Dash</span>
         {dev && <span className="dev-badge" title={`Development copy on port ${location.port || 443}`}>DEV :{location.port || 443}</span>}
-        <select aria-label="PC" value={agentId} onChange={(e) => setAgentId(e.target.value)}>
+        <select aria-label="PC" value={agentId} onChange={async (e) => { const id = e.target.value; if (await okToLeave()) setAgentId(id); }}>
           {agents.length ? agents.map((a) => <option key={a.id} value={a.id}>{a.id}</option>) : <option value="">no PC online</option>}
         </select>
         <span className={`chip ${status.cls}`}><span className="dot" />{status.text}</span>
         <span className="grow" />
         <button className="small" title="Theme: auto / dark / light" onClick={() => setTheme(THEME_NEXT[theme])}>{THEME_TEXT[theme]}</button>
-        <button className="small" onClick={async () => { await api('/api/logout', { method: 'POST' }); goLogin(); }}>Log out</button>
+        <button className="small" onClick={async () => { if (!(await okToLeave())) return; await api('/api/logout', { method: 'POST' }); goLogin(); }}>Log out</button>
       </header>
       <nav aria-label="Pages">
         {PAGES.map((p) => (
