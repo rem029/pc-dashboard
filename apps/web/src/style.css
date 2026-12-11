@@ -147,7 +147,8 @@ h3 { font-family: 'Space Grotesk', sans-serif; font-size: 13px; letter-spacing: 
 /* processes table */
 .table-wrap { overflow-x: auto; padding: 4px; }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
-th { text-align: left; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; padding: 8px; border-bottom: var(--bw) solid var(--border); cursor: pointer; user-select: none; white-space: nowrap; }
+th { text-align: left; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; padding: 8px; border-bottom: var(--bw) solid var(--border); cursor: default; user-select: none; white-space: nowrap; }
+table.procs th:not(:empty) { cursor: pointer; }
 th.sorted { background: var(--sky); color: var(--on-accent); }
 td { padding: 6px 8px; border-bottom: 1px solid color-mix(in srgb, var(--border) 25%, transparent); vertical-align: middle; }
 td.num, th.num { text-align: right; font-family: 'JetBrains Mono', monospace; white-space: nowrap; }
@@ -376,3 +377,29 @@ nav .count { display: inline-block; margin-left: 6px; min-width: 1.6em; padding:
 .name-input .found { grid-column: 1 / -1; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .tile-name { background: var(--card); border: var(--bw) solid var(--border); margin-bottom: -2px; padding: 4px 6px; }
 .tile-name input { padding: 6px 10px; }
+
+/* ---------- network (Now + Log) ---------- */
+table.nets th { cursor: default; }
+table.nets td { overflow-wrap: anywhere; }
+table.nets td.num { overflow-wrap: normal; }
+table.nets td small { white-space: normal; max-width: none; overflow: visible; overflow-wrap: anywhere; }
+.net-addr { overflow-wrap: anywhere; }
+.net-meta { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: 8px; font-size: 12px; color: var(--muted); }
+button.net-app { background: none; border: 0; box-shadow: none; padding: 4px 2px; color: var(--fg); font: 600 14px/1.35 Inter, system-ui, sans-serif; display: inline-flex; align-items: center; gap: 6px; text-align: left; overflow-wrap: anywhere; }
+button.net-app:hover, button.net-app:active { transform: none; box-shadow: none; }
+button.net-app:hover .name { text-decoration: underline; text-underline-offset: 3px; }
+table.nets tr.net-sub td { background: color-mix(in srgb, var(--card2) 60%, transparent); font-size: 13px; }
+table.nets tr.net-sub td:first-child { padding-left: 24px; }
+@media (max-width: 520px) {
+  table.nets thead { display: none; }
+  table.nets, table.nets tbody { display: block; }
+  table.nets tr { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; padding: 8px 4px; border-bottom: 1px solid color-mix(in srgb, var(--border) 25%, transparent); }
+  table.nets td { padding: 0; border: 0; min-width: 0; }
+  table.nets td.n-full { flex: 1 1 100%; }
+  table.nets td.n-grow { flex: 1 1 120px; }
+  table.nets tr.net-sub { margin-left: 8px; padding-left: 10px; border-left: var(--bw) solid var(--sky); }
+  table.nets tr.net-sub td { background: none; }
+  table.nets tr.net-sub td:first-child { padding-left: 0; }
+  table.nets .sm-only { display: inline; }
+  .table-wrap:has(table.nets) { overflow-x: visible; }
+}

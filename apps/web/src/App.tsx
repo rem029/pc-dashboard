@@ -8,6 +8,7 @@ import { okToLeave } from './unsaved.tsx';
 import { setTheme, useTheme, type Theme } from './prefs.ts';
 import { Stats } from './pages/Stats.tsx';
 import { Processes } from './pages/Processes.tsx';
+import { Network } from './pages/Network.tsx';
 import { Fans } from './pages/Fans.tsx';
 import { Terminal } from './pages/Terminal.tsx';
 import { Actions } from './pages/Actions.tsx';
@@ -16,9 +17,9 @@ import { Settings } from './pages/Settings.tsx';
 import { Alerts } from './pages/Alerts.tsx';
 import { Toasts } from './Toasts.tsx';
 
-export const PAGES = ['stats', 'processes', 'fans', 'terminal', 'remote', 'actions', 'alerts', 'settings'] as const;
+export const PAGES = ['stats', 'processes', 'network', 'fans', 'terminal', 'remote', 'actions', 'alerts', 'settings'] as const;
 export type Page = (typeof PAGES)[number];
-const TITLES: Record<Page, string> = { stats: 'Stats', processes: 'Processes', fans: 'Fans', terminal: 'Terminal', remote: 'Remote', actions: 'Actions', alerts: 'Alerts', settings: 'Settings' };
+const TITLES: Record<Page, string> = { stats: 'Stats', processes: 'Processes', network: 'Network', fans: 'Fans', terminal: 'Terminal', remote: 'Remote', actions: 'Actions', alerts: 'Alerts', settings: 'Settings' };
 const pageFromUrl = (): Page => (PAGES as readonly string[]).includes(location.pathname.slice(1)) ? (location.pathname.slice(1) as Page) : 'stats';
 
 const THEME_NEXT: Record<Theme, Theme> = { '': 'dark', dark: 'light', light: '' };
@@ -87,6 +88,7 @@ export function App() {
         )}
         {page === 'stats' && <Stats go={go} />}
         {page === 'processes' && <Processes />}
+        {page === 'network' && <Network />}
         {page === 'fans' && <Fans />}
         <Terminal visible={page === 'terminal'} />
         {page === 'remote' && <Remote />}
