@@ -5,13 +5,11 @@ Item {
     id: root
     visible: false
 
-    property string address: "http://127.0.0.1:8300"
-    property string apiKey: ""
-    property string pc: ""
+    property string address: "http://127.0.0.1:8301"
 
     property var reply: null
     property string feedState: "setup"
-    property string message: "No key yet. Right-click → Configure, and make a key in the dashboard under Settings → Desktop widget."
+    property string message: "Connecting…"
 
     property var cpuHistory: []
     property var gpuHistory: []
@@ -19,8 +17,6 @@ Item {
     property int historyRev: 0
 
     readonly property string cleanAddress: address.trim().replace(/\/+$/, "")
-    readonly property string cleanKey: apiKey.trim()
-    readonly property string cleanPc: pc.trim()
 
     property var activeXhr: null
     property double lastSampleTs: -1
@@ -78,12 +74,6 @@ Item {
             root.message = "No address set. Right-click → Configure, and enter your dashboard address.";
             return;
         }
-        if (!root.cleanKey) {
-            root.reply = null;
-            root.feedState = "setup";
-            root.message = "No key yet. Right-click → Configure, and make a key in the dashboard under Settings → Desktop widget.";
-            return;
-        }
 
         if (!root.reply) {
             root.feedState = "loading";
@@ -101,10 +91,10 @@ Item {
     }
 
     function fetchOnce() {
-        if (root.activeXhr || !root.cleanAddress || !root.cleanKey)
+        if (root.activeXhr || !root.cleanAddress)
             return;
 
-        var url = root.cleanAddress + "/api/display" + (root.cleanPc ? "?pc=" + encodeURIComponent(root.cleanPc) : "");
+        var url = root.cleanAddress + "/api/display";
         var xhr = new XMLHttpRequest();
         root.activeXhr = xhr;
         abortTimer.restart();
@@ -115,11 +105,13 @@ Item {
             abortTimer.stop();
             root.activeXhr = null;
 
-            if (xhr.status === 401 || xhr.status === 403) {
+            if (xhr.status === 503) {
+                var why = "";
+                try { why = JSON.parse(xhr.responseText).error || ""; } catch (e) { why = ""; }
                 root.failures += 1;
-                root.skipTicks = 4;
-                root.feedState = "badkey";
-                root.message = "Key wasn't accepted. Right-click → Configure, and paste a fresh key from Settings → Desktop widget.";
+                root.skipTicks = 2;
+                root.feedState = "offline";
+                root.message = why || "The dashboard is running, but this PC's agent is not connected.";
                 return;
             }
 
@@ -174,9 +166,7 @@ Item {
                     root.reply = data;
                 }
                 root.feedState = "offline";
-                if (root.cleanPc && data.pcs && data.pcs.length > 0 && data.pcs.indexOf(root.cleanPc) < 0) {
-                    root.message = "PC \"" + root.cleanPc + "\" was not found. Available PCs: " + data.pcs.join(", ") + ".";
-                } else if (data.pc) {
+                if (data.pc) {
                     root.message = "PC \"" + data.pc + "\" is offline. Start the dashboard agent on that PC.";
                 } else {
                     root.message = "No PC is online right now. Start the dashboard agent.";
@@ -230,13 +220,10 @@ Item {
         };
 
         xhr.open("GET", url);
-        xhr.setRequestHeader("Authorization", "Bearer " + root.cleanKey);
         xhr.send();
     }
 
     onCleanAddressChanged: if (root.ready) resetTarget()
-    onCleanPcChanged: if (root.ready) resetTarget()
-    onCleanKeyChanged: if (root.ready) restartIfConfigured()
 
     Component.onCompleted: {
         root.ready = true;
@@ -248,7 +235,7 @@ Item {
         id: pollTimer
         interval: 1000
         repeat: true
-        running: root.cleanAddress !== "" && root.cleanKey !== ""
+        running: root.cleanAddress !== ""
         onTriggered: {
             if (root.activeXhr)
                 return;

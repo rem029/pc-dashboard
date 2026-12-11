@@ -399,46 +399,18 @@ function AiAccess() {
   );
 }
 
-// ---------- desktop widget (read-only endpoint at /api/display) ----------
+// ---------- desktop widget (local-only endpoint, its own port; nothing to set here) ----------
 function DesktopWidget() {
-  const [info, setInfo] = useState<McpInfo | null>(null);
-  const [key, setKey] = useState('');
-  const [err, setErr] = useState('');
-  const load = () => api<McpInfo>('/api/display/key').then(setInfo).catch((e) => setErr(errorText(e)));
-  useEffect(() => { load(); }, []);
-  const url = location.origin;
-
-  const create = async () => {
-    if (info?.enabled && !(await ask({ title: 'Make a new key?', body: 'The old key stops working now. Widgets that use it need the new one.', ok: 'New key', danger: true }))) return;
-    try { setKey((await api<McpToken>('/api/display/key', { method: 'POST' })).token); setErr(''); } catch (e) { setErr(`Couldn't make a key: ${errorText(e)}`); }
-    load();
-  };
-  const remove = async () => {
-    if (!(await ask({ title: 'Remove the widget key?', body: 'The key stops working and the desktop widget can no longer read this dashboard.', ok: 'Remove', danger: true }))) return;
-    try { await api('/api/display/key', { method: 'DELETE' }); setKey(''); setErr(''); } catch (e) { setErr(`Couldn't remove the key: ${errorText(e)}`); }
-    load();
-  };
-
   return (
-    <Fold id="widget" title="Desktop widget" right={info ? <OnOff on={info.enabled} /> : err && <span className="chip off">couldn't check</span>}>
+    <Fold id="widget" title="Desktop widget">
       <p className="hint">
-        Shows this dashboard on a KDE Plasma desktop without a browser. The key can only read live numbers, never change anything.{' '}
+        Shows the live numbers of a PC on its own KDE Plasma desktop, without a browser. It needs no key: the dashboard answers it
+        on a separate port that only programs on that PC can reach (never on the tailnet), and it can only read, never change anything.
+        It works on the PC that runs this dashboard.{' '}
         <a href="https://github.com/rem029/pc-dashboard/tree/main/packaging/plasma" target="_blank" rel="noreferrer">How to install the widget</a>
       </p>
-      {info?.enabled && <div className="field">Key made <span>{info.created ? dateTime(info.created) : '?'} · last used {info.lastUsed ? dateTime(info.lastUsed) : 'not since restart'}</span></div>}
-      <p className="hint">Dashboard address</p>
-      <FixBox command={url} />
-      <div className="row">
-        <button className="primary small" onClick={create}>{info?.enabled ? 'New key' : 'Turn on (make key)'}</button>
-        {info?.enabled && <button className="small danger" onClick={remove}>Remove</button>}
-      </div>
-      <Err msg={err} />
-      {key && (
-        <div>
-          <p className="hint"><b>Your key.</b> Paste it in the desktop widget settings. It is shown only now.</p>
-          <FixBox command={key} />
-        </div>
-      )}
+      <p className="hint">Widget address (on that PC)</p>
+      <FixBox command="http://127.0.0.1:8301" />
     </Fold>
   );
 }

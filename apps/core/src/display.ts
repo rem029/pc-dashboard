@@ -1,47 +1,30 @@
-// Desktop widget endpoint (GET /api/display): read-only live numbers for a KDE Plasma widget, protected by its own key.
-// Auth: Bearer pcdw_..., SHA-256 stored in settings key auth.displayToken. Browsers (requests with Origin) are refused.
-import type { IncomingMessage, ServerResponse } from 'node:http';
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+// Desktop widget endpoint (GET /api/display): read-only live numbers of THIS PC for a KDE Plasma widget.
+// Served only on its own port (DISPLAY_PORT, 127.0.0.1, default 8301), never on the main port: tailscale serve forwards
+// tailnet requests to the main port as 127.0.0.1, so only a port that is never published can be trusted as local.
+// No key. Browsers (requests with Origin) are refused. The PC is picked by hostname (agent id defaults to it).
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { hostname } from 'node:os';
 import type { Firing } from '../../shared/alerts.ts';
-import type { McpInfo } from '../../shared/api.ts';
 import type { DiskSpace } from '../../shared/commands.ts';
 import type { DisplayDrive, DisplayReply } from '../../shared/display.ts';
 import type { Hello, Sample } from '../../shared/protocol.ts';
+import { logger } from '../../shared/log.ts';
 import { mergeSpecs, type AllSpecEdits, type SpecEdits, type SpecRow } from '../../shared/specs.ts';
 import { agentList, command, lastSample } from './agents.ts';
 import { firingList } from './alerts.ts';
+import { DISPLAY_PORT, HOST } from './env.ts';
 import { driveName, fanName, fanShown } from './names.ts';
 import { listRegistered } from './registry.ts';
-import { getJSON, setJSON } from './settings.ts';
+import { getJSON } from './settings.ts';
 
-const KEY = 'auth.displayToken'; // { hash, created }
+const log = logger('display');
 const DISK_TTL_MS = 30_000;
 const FIRST_WAIT_MS = 2_500;
 
-// ---------- key ----------
-const sha = (t: string) => createHash('sha256').update(t).digest();
-let lastUsed: number | null = null;
-
-export function displayInfo(): McpInfo {
-  const t = getJSON(KEY);
-  return { enabled: !!t, created: t?.created ?? null, lastUsed };
-}
-
-// Returns the key once; it can't be shown again. Replaces the old one.
-export function newDisplayKey(): string {
-  const token = 'pcdw_' + randomBytes(32).toString('base64url');
-  setJSON(KEY, { hash: sha(token).toString('hex'), created: Date.now() });
-  return token;
-}
-
-export const removeDisplayKey = () => setJSON(KEY, null);
-
-export function displayKeyOk(req: IncomingMessage): boolean {
-  const stored = getJSON(KEY);
-  const given = req.headers.authorization?.replace(/^Bearer\s+/i, '') ?? '';
-  if (!stored || !given.startsWith('pcdw_')) return false;
-  const a = sha(given), b = Buffer.from(stored.hash, 'hex');
-  return a.length === b.length && timingSafeEqual(a, b);
+// This PC = the connected agent named like this computer; else the only connected agent; else none.
+export function pickLocalPc(onlineIds: string[], host: string): string | null {
+  if (onlineIds.includes(host)) return host;
+  return onlineIds.length === 1 ? onlineIds[0] : null;
 }
 
 // ---------- disk space cache (per PC, refreshed at most every 30 s) ----------
@@ -107,8 +90,7 @@ export type DisplayInput = {
 
 export function buildDisplay(input: DisplayInput): DisplayReply {
   const now = input.now ?? Date.now();
-  const asked = input.pc?.trim() || '';
-  const pc = asked || input.onlineIds[0] || null;
+  const pc = input.pc?.trim() || null;
   const online = pc !== null && input.onlineIds.includes(pc);
   const alerts = (input.firing ?? [])
     .filter((f) => !pc || f.agentId === pc)
@@ -182,38 +164,56 @@ export function buildDisplay(input: DisplayInput): DisplayReply {
 }
 
 // ---------- GET /api/display ----------
-export async function display(req: IncomingMessage, res: ServerResponse, url: URL) {
+export async function display(req: IncomingMessage, res: ServerResponse) {
   const send = (code: number, body: unknown, extra: Record<string, string> = {}) =>
     res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', ...extra }).end(JSON.stringify(body));
 
+  const path = new URL(req.url ?? '/', 'http://x').pathname;
+  if (path !== '/api/display') return send(404, { error: 'not found' });
   if (req.headers.origin) return send(403, { error: 'browser requests are not allowed' });
   if (req.method !== 'GET') return send(405, { error: 'method not allowed' }, { allow: 'GET' });
-  if (!displayKeyOk(req)) {
-    return send(401, { error: displayInfo().enabled ? 'wrong key' : 'desktop widget is off: create a key in Settings -> Desktop widget' }, { 'www-authenticate': 'Bearer' });
-  }
-  lastUsed = Date.now();
 
   const agents = agentList();
   const onlineIds = agents.map((a) => a.id);
+  const pc = pickLocalPc(onlineIds, hostname());
+  if (!pc) {
+    const why = onlineIds.length
+      ? `No agent named "${hostname()}" is connected (connected: ${onlineIds.join(', ')}). Start the agent on this PC.`
+      : 'The agent of this PC is not connected. Check that pc-dashboard-agent is running.';
+    return send(503, { error: why });
+  }
+  const agent = agents.find((a) => a.id === pc)!;
   const pcs = [...new Set([...onlineIds, ...listRegistered().map((r) => r.id)])];
-  const asked = url.searchParams.get('pc')?.trim() || '';
-  const pc = asked || onlineIds[0] || null;
-  const agent = pc ? agents.find((a) => a.id === pc) : undefined;
   const allSpecEdits: AllSpecEdits = getJSON('ui.specs') ?? {};
 
   const reply = buildDisplay({
     now: Date.now(),
     pcs,
-    pc: asked,
+    pc,
     onlineIds,
-    sample: agent ? lastSample(agent.id) : null,
-    specs: agent?.specs,
-    specEdits: pc ? allSpecEdits[pc] : undefined,
-    labels: agent?.labels,
+    sample: lastSample(agent.id),
+    specs: agent.specs,
+    specEdits: allSpecEdits[pc],
+    labels: agent.labels,
     fanPrefs: getJSON('ui.fans'),
     driveLabels: getJSON('ui.drives')?.labels ?? null,
-    disks: agent ? await disksFor(agent.id) : null,
+    disks: await disksFor(agent.id),
     firing: firingList(),
   });
   send(200, reply);
+}
+
+// Own server on 127.0.0.1:DISPLAY_PORT (0 = off). A busy port is logged; core keeps running.
+export function startDisplayServer() {
+  if (!DISPLAY_PORT) return log.info('desktop widget port off (DISPLAY_PORT=0)');
+  const server = createServer(async (req, res) => {
+    try {
+      await display(req, res);
+    } catch (e) {
+      log.error(`${req.method} ${req.url}`, e);
+      if (!res.headersSent) res.writeHead(500).end('server error');
+    }
+  });
+  server.on('error', (e) => log.error(`desktop widget port ${HOST}:${DISPLAY_PORT} failed (widget gets no data)`, e));
+  server.listen(DISPLAY_PORT, HOST, () => log.info(`desktop widget on http://${HOST}:${DISPLAY_PORT}/api/display`));
 }

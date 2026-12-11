@@ -14,7 +14,7 @@ Quiet hours (Settings → Alerts: quiet hours) hold notifications back at night.
 
 ## KDE desktop widget
 
-Live numbers on a Plasma 6 desktop without a browser, with column, row and grid layouts: see [packaging/plasma](packaging/plasma/README.md).
+Live numbers of this PC on a Plasma 6 desktop or panel without a browser (no key; local port 8301), with column, row and grid layouts: see [packaging/plasma](packaging/plasma/README.md).
 
 ## AI access (MCP)
 The dashboard has a read-only [MCP](https://modelcontextprotocol.io) server, so an AI assistant (Open WebUI, Claude, etc.)

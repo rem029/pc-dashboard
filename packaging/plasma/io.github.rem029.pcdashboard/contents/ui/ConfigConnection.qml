@@ -1,4 +1,4 @@
-// Connection settings page: dashboard address, widget key, PC name and live connection test.
+// Connection settings page: local widget address and live connection test (no key; the dashboard picks this PC).
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
@@ -10,12 +10,7 @@ KCM.SimpleKCM {
 
     property string cfg_address
     property string cfg_addressDefault
-    property string cfg_apiKey
-    property string cfg_apiKeyDefault
-    property string cfg_pc
-    property string cfg_pcDefault
 
-    property bool showKey: false
     property bool testing: false
     property string testResult: ""
     property var activeXhr: null
@@ -34,19 +29,13 @@ KCM.SimpleKCM {
     function runTest() {
         abortTest();
         var base = root.cfg_address.trim().replace(/\/+$/, "");
-        var key = root.cfg_apiKey.trim();
-        var pc = root.cfg_pc.trim();
 
         if (!base) {
-            root.testResult = "Enter the dashboard address first (for example http://127.0.0.1:8300).";
-            return;
-        }
-        if (!key) {
-            root.testResult = "Paste a widget key first. Make one in Settings → Desktop widget.";
+            root.testResult = "Enter the dashboard address first (normally http://127.0.0.1:8301).";
             return;
         }
 
-        var url = base + "/api/display" + (pc ? "?pc=" + encodeURIComponent(pc) : "");
+        var url = base + "/api/display";
         var xhr = new XMLHttpRequest();
         root.activeXhr = xhr;
         root.testing = true;
@@ -60,8 +49,10 @@ KCM.SimpleKCM {
             root.activeXhr = null;
             root.testing = false;
 
-            if (xhr.status === 401 || xhr.status === 403) {
-                root.testResult = "Key was rejected. Make a new key in the dashboard under Settings → Desktop widget.";
+            if (xhr.status === 503) {
+                var why = "";
+                try { why = JSON.parse(xhr.responseText).error || ""; } catch (e) { why = ""; }
+                root.testResult = why || "Reached the dashboard, but this PC's agent is not connected.";
                 return;
             }
             if (xhr.status === 0) {
@@ -85,10 +76,7 @@ KCM.SimpleKCM {
                 return;
             }
             if (data.online) {
-                var extra = (data.pcs && data.pcs.length > 1) ? " (available PCs: " + data.pcs.join(", ") + ")" : "";
-                root.testResult = "Connected! Receiving live numbers for \"" + data.pc + "\"" + extra + ".";
-            } else if (pc && data.pcs && data.pcs.length > 0 && data.pcs.indexOf(pc) < 0) {
-                root.testResult = "Reached the dashboard, but PC \"" + pc + "\" was not found. Known PCs: " + data.pcs.join(", ") + ".";
+                root.testResult = "Connected! Receiving live numbers for \"" + data.pc + "\".";
             } else if (data.pc) {
                 root.testResult = "Reached the dashboard, but PC \"" + data.pc + "\" is offline right now.";
             } else {
@@ -97,7 +85,6 @@ KCM.SimpleKCM {
         };
 
         xhr.open("GET", url);
-        xhr.setRequestHeader("Authorization", "Bearer " + key);
         xhr.send();
     }
 
@@ -118,42 +105,16 @@ KCM.SimpleKCM {
         Controls.TextField {
             Kirigami.FormData.label: "Address:"
             Layout.fillWidth: true
-            placeholderText: "http://127.0.0.1:8300"
+            placeholderText: "http://127.0.0.1:8301"
             text: root.cfg_address
             onTextEdited: root.cfg_address = text
-        }
-
-        RowLayout {
-            Kirigami.FormData.label: "Key:"
-            Layout.fillWidth: true
-
-            Controls.TextField {
-                Layout.fillWidth: true
-                placeholderText: "pcdw_…"
-                echoMode: root.showKey ? TextInput.Normal : TextInput.Password
-                text: root.cfg_apiKey
-                onTextEdited: root.cfg_apiKey = text
-            }
-
-            Controls.Button {
-                text: root.showKey ? "Hide" : "Show"
-                onClicked: root.showKey = !root.showKey
-            }
         }
 
         Controls.Label {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             opacity: 0.75
-            text: "Make a key in your dashboard under Settings → Desktop widget."
-        }
-
-        Controls.TextField {
-            Kirigami.FormData.label: "PC:"
-            Layout.fillWidth: true
-            placeholderText: "First online PC"
-            text: root.cfg_pc
-            onTextEdited: root.cfg_pc = text
+            text: "No key needed: the dashboard on this PC answers here and shows this PC only. The port is 8301 unless DISPLAY_PORT was changed."
         }
 
         RowLayout {

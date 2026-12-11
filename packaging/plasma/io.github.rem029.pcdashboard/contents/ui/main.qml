@@ -50,8 +50,6 @@ PlasmoidItem {
     Feed {
         id: feed
         address: Plasmoid.configuration.address
-        apiKey: Plasmoid.configuration.apiKey
-        pc: Plasmoid.configuration.pc
     }
 
     fullRepresentation: Item {

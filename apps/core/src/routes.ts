@@ -16,7 +16,6 @@ import { getRules, saveRules, firingList, readLog, sendTest, sendTestEmail } fro
 import { STARTER_RULES, type AlertsReply, type PushReply } from '../../shared/alerts.ts';
 import { listSubs, publicKey, push, removeSub, subscribe } from './push.ts';
 import { mcpInfo, newMcpToken, removeMcpToken } from './mcp.ts';
-import { displayInfo, newDisplayKey, removeDisplayKey } from './display.ts';
 import { backupDb, check, latest, settingsChanged, updatesReply } from './updates.ts';
 import { compareVersions, type UpdateStarted } from '../../shared/updates.ts';
 import { clearNetLog, readNetLog } from './netlog.ts';
@@ -173,17 +172,6 @@ const ROUTES: Route[] = [
   },
   { method: 'DELETE', path: /^\/api\/mcp\/token$/, run: () => { removeMcpToken(); audit('web', 'mcp.off'); return ok; } },
 
-  // ---------- desktop widget (read-only) ----------
-  { method: 'GET', path: /^\/api\/display\/key$/, run: (): McpInfo => displayInfo() },
-  {
-    // New key (replaces the old one); shown once.
-    method: 'POST', path: /^\/api\/display\/key$/, run: (): McpToken => {
-      const token = newDisplayKey();
-      audit('web', 'display.key_created');
-      return { token };
-    },
-  },
-  { method: 'DELETE', path: /^\/api\/display\/key$/, run: () => { removeDisplayKey(); audit('web', 'display.off'); return ok; } },
   // ---------- updates ----------
   { method: 'GET', path: /^\/api\/updates$/, run: () => updatesReply() },
   { method: 'POST', path: /^\/api\/updates\/check$/, run: () => check() },

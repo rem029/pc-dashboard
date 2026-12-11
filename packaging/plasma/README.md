@@ -20,12 +20,17 @@ kpackagetool6 -t Plasma/Applet -r io.github.rem029.pcdashboard
 
 After an update, restart Plasma (`systemctl --user restart plasma-plasmashell`) if the desktop keeps the old QML loaded.
 
-## Connect it to your dashboard
+## Connect it
 
-1. Open your PC Dashboard in the browser and go to **Settings → Desktop widget**.
-2. Click **Turn on (make key)** and copy the `pcdw_…` key (it is shown only once).
-3. Add **PC Dashboard** to your desktop or panel, right-click it → **Configure PC Dashboard…**, paste the dashboard address (default `http://127.0.0.1:8300`, or your Tailscale HTTPS URL for another PC) and the key, then click **Test**.
+No key and nothing to set up in the dashboard. The widget works on the PC that runs the dashboard (core) and shows that PC.
 
-## Key storage and permissions
+1. Add **PC Dashboard** to your desktop (full view) or to a panel (small icon with the CPU temperature; click it for the full view).
+2. Right-click it → **Configure PC Dashboard…** → the address is `http://127.0.0.1:8301` by default. Click **Test**.
 
-Plasma saves widget settings as plain readable text in your user configuration (`~/.config/plasma-org.kde.plasma.desktop-appletsrc`), so any program running as your Linux user can read this key. By design, the widget key can **only read live display numbers** from `/api/display` — it cannot change fan profiles, end processes, run actions, open a terminal or edit settings, and you can revoke or replace it at any time under **Settings → Desktop widget**.
+How it stays private: the dashboard answers the widget on its own port, `127.0.0.1:8301`, which only programs on this PC can reach.
+Never publish that port with `tailscale serve` (the normal dashboard port is published, so it can't tell local programs from the tailnet).
+The port only gives live numbers: it can't change fans, end processes, run actions, open a terminal or edit settings.
+Requests from web pages (with an `Origin` header) are refused.
+
+- Other port: set `DISPLAY_PORT=<port>` in the dashboard env file (`~/.config/pc-dashboard/pc-dashboard.env`), restart it, and put the same port in the widget. `DISPLAY_PORT=0` turns the widget port off.
+- Which PC: the agent named like this computer (`hostname`); if none, the only connected agent. A PC that runs only the agent (dashboard on another PC) can't show the widget yet.

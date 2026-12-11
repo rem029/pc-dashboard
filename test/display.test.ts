@@ -12,8 +12,7 @@ for (const ext of ['', '-wal', '-shm']) rmSync(dbFile + ext, { force: true });
 process.env.DB_PATH = dbFile;
 
 const { db } = await import('../apps/core/src/db.ts');
-const { buildDisplay, display, displayInfo, displayKeyOk, newDisplayKey, removeDisplayKey } = await import('../apps/core/src/display.ts');
-const { mcp, newMcpToken } = await import('../apps/core/src/mcp.ts');
+const { buildDisplay, display, pickLocalPc } = await import('../apps/core/src/display.ts');
 const { api } = await import('../apps/core/src/routes.ts');
 
 after(() => {
@@ -72,7 +71,7 @@ test('buildDisplay: online reply rounds numbers, merges spec names, shows defaul
   const out = buildDisplay({
     now: 1_700_000_000_500,
     pcs: ['desk', 'laptop'],
-    pc: '',
+    pc: 'desk',
     onlineIds: ['desk'],
     sample,
     specs: [
@@ -210,57 +209,36 @@ function mockHttp(method: string, urlStr: string, headers: Record<string, string
   return { req, res, read: () => ({ status, headers: outHeaders, json: body ? JSON.parse(body) : null }) };
 }
 
-test('key check and HTTP handler: pcdw_ key isolation, Origin block, GET-only, and /api/display/key login guard', async () => {
-  removeDisplayKey();
-  assert.equal(displayInfo().enabled, false);
-  assert.equal(displayKeyOk({ headers: {} } as IncomingMessage), false);
+test('pickLocalPc: agent named like this computer, else the only agent, else none', () => {
+  assert.equal(pickLocalPc(['laptop', 'desk'], 'desk'), 'desk');
+  assert.equal(pickLocalPc(['other-name'], 'desk'), 'other-name');
+  assert.equal(pickLocalPc(['laptop', 'tv'], 'desk'), null);
+  assert.equal(pickLocalPc([], 'desk'), null);
+});
 
-  const aiToken = newMcpToken();
-  const widgetKey = newDisplayKey();
-  assert.equal(widgetKey.startsWith('pcdw_'), true);
-  assert.equal(displayInfo().enabled, true);
-
-  // Right key passes; wrong key and AI key fail
-  assert.equal(displayKeyOk({ headers: { authorization: `Bearer ${widgetKey}` } } as IncomingMessage), true);
-  assert.equal(displayKeyOk({ headers: { authorization: 'Bearer pcdw_wrong' } } as IncomingMessage), false);
-  assert.equal(displayKeyOk({ headers: { authorization: `Bearer ${aiToken}` } } as IncomingMessage), false);
-
-  // Widget key must not open MCP or logged-in REST routes
-  const mcpTry = mockHttp('POST', '/mcp', { authorization: `Bearer ${widgetKey}` });
-  await mcp(mcpTry.req, mcpTry.res);
-  assert.equal(mcpTry.read().status, 401);
-
-  const keyRouteTry = mockHttp('GET', '/api/display/key', { authorization: `Bearer ${widgetKey}` });
-  await api(keyRouteTry.req, keyRouteTry.res, new URL('http://x/api/display/key'));
-  assert.equal(keyRouteTry.read().status, 401);
-
-  // Browser Origin header = 403 even with a valid key
-  const withOrigin = mockHttp('GET', '/api/display', { authorization: `Bearer ${widgetKey}`, origin: 'http://127.0.0.1:8300' });
-  await display(withOrigin.req, withOrigin.res, new URL('http://x/api/display'));
+test('HTTP handler: no key, Origin block, GET-only, only /api/display, 503 without a local agent; main API has no /api/display', async () => {
+  const withOrigin = mockHttp('GET', '/api/display', { origin: 'http://127.0.0.1:8300' });
+  await display(withOrigin.req, withOrigin.res);
   assert.equal(withOrigin.read().status, 403);
 
-  // Non-GET = 405
-  const postTry = mockHttp('POST', '/api/display', { authorization: `Bearer ${widgetKey}` });
-  await display(postTry.req, postTry.res, new URL('http://x/api/display'));
+  const postTry = mockHttp('POST', '/api/display', {});
+  await display(postTry.req, postTry.res);
   assert.equal(postTry.read().status, 405);
 
-  // Wrong/missing key = 401 JSON { error }
-  const badKey = mockHttp('GET', '/api/display', { authorization: `Bearer ${aiToken}` });
-  await display(badKey.req, badKey.res, new URL('http://x/api/display'));
-  assert.equal(badKey.read().status, 401);
-  assert.equal(typeof badKey.read().json?.error, 'string');
+  const other = mockHttp('GET', '/api/settings', {});
+  await display(other.req, other.res);
+  assert.equal(other.read().status, 404);
 
-  // Valid GET without Origin = 200 JSON with cache-control: no-store
-  const okGet = mockHttp('GET', '/api/display', { authorization: `Bearer ${widgetKey}` });
-  await display(okGet.req, okGet.res, new URL('http://x/api/display'));
-  const okOut = okGet.read();
-  assert.equal(okOut.status, 200);
-  assert.equal(okOut.headers['cache-control'], 'no-store');
-  assert.equal(okOut.json.v, 1);
-  assert.equal(typeof displayInfo().lastUsed, 'number');
+  // No agent connected in tests = 503 with a reason, never someone else's PC
+  const noAgent = mockHttp('GET', '/api/display', {});
+  await display(noAgent.req, noAgent.res);
+  const out = noAgent.read();
+  assert.equal(out.status, 503);
+  assert.equal(out.headers['cache-control'], 'no-store');
+  assert.equal(typeof out.json?.error, 'string');
 
-  // Removing the key disables access immediately
-  removeDisplayKey();
-  assert.equal(displayInfo().enabled, false);
-  assert.equal(displayKeyOk({ headers: { authorization: `Bearer ${widgetKey}` } } as IncomingMessage), false);
+  // The main (tailnet-published) port must not serve it
+  const viaMain = mockHttp('GET', '/api/display', {});
+  await api(viaMain.req, viaMain.res, new URL('http://x/api/display'));
+  assert.notEqual(viaMain.read().status, 200);
 });

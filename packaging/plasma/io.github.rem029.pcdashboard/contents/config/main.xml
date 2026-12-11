@@ -7,13 +7,7 @@
     <kcfgfile name=""/>
     <group name="General">
         <entry name="address" type="String">
-            <default>http://127.0.0.1:8300</default>
-        </entry>
-        <entry name="apiKey" type="String">
-            <default></default>
-        </entry>
-        <entry name="pc" type="String">
-            <default></default>
+            <default>http://127.0.0.1:8301</default>
         </entry>
         <entry name="layoutMode" type="String">
             <default>auto</default>
