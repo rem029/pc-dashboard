@@ -58,11 +58,11 @@ Block {
                     elide: Text.ElideRight
                     maximumLineCount: 1
                     text: (driveRow.drive && driveRow.drive.name ? String(driveRow.drive.name) : "").toUpperCase()
-                    color: root.dimColor
+                    color: root.textColor // the drive name is the main label here, so full colour and size
                     font.family: "Noto Sans"
-                    font.weight: root.boxed ? Font.Normal : Font.Light
-                    font.pixelSize: Math.max(9, Math.round(root.rowFont * 0.72))
-                    font.letterSpacing: 2.0
+                    font.weight: Font.Normal
+                    font.pixelSize: Math.max(10, Math.round(root.rowFont * 0.9))
+                    font.letterSpacing: 1.2
                 }
 
                 Text {

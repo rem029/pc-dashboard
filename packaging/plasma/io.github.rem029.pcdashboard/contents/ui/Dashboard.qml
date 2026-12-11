@@ -271,8 +271,8 @@ Rectangle {
     Item {
         id: footer
         visible: root.showFooter && !root.showOnlyMessage
-        readonly property int timePx: Math.max(12, Math.min(40, Math.round(Math.min(root.width, root.height) * 0.05 * root.wantedScale)))
-        height: visible ? timePx * 1.6 : 0
+        readonly property int timePx: Math.max(14, Math.min(60, Math.round(Math.min(root.width, root.height) * 0.08 * root.wantedScale)))
+        height: visible ? timePx * 1.45 : 0
         anchors {
             left: parent.left
             right: parent.right
@@ -287,30 +287,26 @@ Rectangle {
             anchors { left: parent.left; right: parent.right; top: parent.top }
         }
 
-        Row {
-            anchors.centerIn: parent
-            spacing: footer.timePx * 0.7
-
-            Text {
+        // time on the left edge, date on the right edge
+        Text {
                 renderType: Text.QtRendering // stays sharp when the block is scaled
-                anchors.verticalCenter: parent.verticalCenter
+                anchors { left: parent.left; verticalCenter: parent.verticalCenter }
                 text: root.clock24h ? Qt.formatTime(root.now, "HH:mm") : Qt.formatTime(root.now, "hh:mm AP")
                 color: root.textColor
                 font.family: "Noto Sans"
                 font.weight: Font.Light
                 font.pixelSize: footer.timePx
-            }
+        }
 
-            Text {
+        Text {
                 renderType: Text.QtRendering // stays sharp when the block is scaled
-                anchors.verticalCenter: parent.verticalCenter
+                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                 text: Qt.formatDate(root.now, "dddd · d MMMM").toUpperCase()
                 color: root.dimColor
                 font.family: "Noto Sans"
                 font.weight: Font.Light
-                font.pixelSize: Math.max(9, Math.round(footer.timePx * 0.42))
+                font.pixelSize: Math.max(10, Math.round(footer.timePx * 0.5))
                 font.letterSpacing: Math.round(footer.timePx * 0.08)
-            }
         }
     }
 
