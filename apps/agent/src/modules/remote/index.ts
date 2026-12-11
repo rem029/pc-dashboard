@@ -8,7 +8,7 @@ import type { AgentModule, Send } from '../types.ts';
 import { checkLinux, startRemote, remoteSignal, stopRemote } from './linux.ts';
 
 const SETTINGS: Section = {
-  id: 'remote', title: 'Remote control (this PC)',
+  id: 'remote', title: 'Remote control',
   fields: [
     { key: 'enabled', label: 'Allow remote viewing', help: 'Off = nobody can see this screen from the dashboard.', type: 'bool', default: true },
     { key: 'control', label: 'Allow remote control (mouse + keyboard)', help: 'Off = viewers can only watch. On = anyone logged in to this dashboard can click and type on this PC. The first session asks once on the PC (KDE dialog) to allow input.', type: 'bool', default: false },

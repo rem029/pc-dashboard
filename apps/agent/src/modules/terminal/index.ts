@@ -6,7 +6,7 @@ import type { AgentModule, Send } from '../types.ts';
 import { openTerminal, terminalInput, terminalResize, closeTerminal, closeAllTerminals } from './pty.ts';
 
 const SETTINGS: Section = {
-  id: 'terminal', title: 'Terminal (this PC)',
+  id: 'terminal', title: 'Terminal shell',
   fields: [
     { key: 'shell', label: 'Shell', help: 'Program to start, e.g. /bin/bash or /usr/bin/fish. Empty = your login shell.', type: 'string', maxLength: 200, default: '' },
   ],

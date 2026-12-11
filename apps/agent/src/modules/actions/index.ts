@@ -6,7 +6,7 @@ import type { AgentModule } from '../types.ts';
 import { listActions, runAction } from './linux.ts';
 
 const SETTINGS: Section = {
-  id: 'actions', title: 'Actions',
+  id: 'actions', title: 'TV screen',
   fields: [
     { key: 'tvOutput', label: 'TV screen name (for TV on/off)', help: 'The output name from "kscreen-doctor -o", e.g. HDMI-A-2. Empty = no TV buttons.', type: 'string', maxLength: 40, default: '' },
   ],

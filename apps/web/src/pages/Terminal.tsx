@@ -106,7 +106,7 @@ export function Terminal({ visible }: { visible: boolean }) {
       {locked && (
         <form className="card" onSubmit={unlock}>
           <div className="card-h"><h2>Terminal locked</h2></div>
-          <p className="hint" style={{ marginTop: 0 }}>No typing for a while (Settings → Terminal). Your shells are still running.</p>
+          <p className="hint" style={{ marginTop: 0 }}>No typing for a while (Settings → Terminal access). Your shells are still running.</p>
           <label className="field">Password <input type="password" autoComplete="current-password" required autoFocus value={pw} onChange={(e) => setPw(e.target.value)} /></label>
           <div className="row"><button className="primary">Unlock</button><span className="hint">{lockMsg}</span></div>
         </form>

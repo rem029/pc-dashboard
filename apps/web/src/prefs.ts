@@ -1,4 +1,4 @@
-// Choices kept on this device only (localStorage): theme, the stats chart view and the Stats page layout.
+// Choices kept on this device only (localStorage): theme, the stats chart view, the Stats page layout, open Settings cards.
 import { useSyncExternalStore } from 'react';
 import { cleanLayout, type Layout } from './statsLayout.ts';
 
@@ -40,6 +40,22 @@ export function setLayout(l: Layout | null) { // null = back to the default
   changed();
 }
 export const useLayout = () => useSyncExternalStore(subscribe, getLayout);
+
+// Settings cards that are open, as ids.
+const foldsRaw = () => localStorage.getItem('settingsOpen') ?? '[]';
+function parseFolds(raw: string): string[] {
+  try { const l = JSON.parse(raw); return Array.isArray(l) ? l : []; } catch { return []; }
+}
+export const useOpenFolds = () => parseFolds(useSyncExternalStore(subscribe, foldsRaw));
+export function setFoldOpen(id: string, open: boolean) {
+  const rest = parseFolds(foldsRaw()).filter((x) => x !== id);
+  localStorage.setItem('settingsOpen', JSON.stringify(open ? [...rest, id] : rest));
+  changed();
+}
+export function closeAllFolds() {
+  localStorage.setItem('settingsOpen', '[]');
+  changed();
+}
 
 // The theme actually showing (auto resolves to the device's choice). Charts read colours from CSS.
 export const cssVar = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();

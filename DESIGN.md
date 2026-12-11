@@ -183,10 +183,10 @@ A dark ink-and-bone base with a small set of flat signal colors; light mode swap
 
 ## Layout
 
-Mobile-first. The header (brand, PC picker, connection chip, theme, log out) wraps on narrow screens; the page tabs scroll sideways. Content sits in a 12px page gutter.
+Mobile-first. On a phone the header is one row (PC picker, connection chip, theme, log out; no brand) and the page tabs wrap, smaller, so every tab stays visible. Content sits in a 12px page gutter.
 
 - **Tiles:** auto-fill grid, columns at least 230px, 14px gap.
-- **Two-up cards:** auto-fit grid, columns at least 300px (Fans + Top processes, Settings cards).
+- **Two-up cards:** auto-fit grid, columns at least 300px (Fans + Top processes, Alerts).
 - **Charts:** one per row (List) or an auto-fill grid of at least 280px (Grid), chosen per device.
 - **Rhythm:** 8px inside lists, 10px between controls in a row, 14px between cards and grid cells, 22px before a new page section.
 - Below 520px: tile readouts drop to 28px and low-value table columns hide.
@@ -217,7 +217,7 @@ Gently rounded rectangles (6px) for every panel, row, button and input; full pil
 - **Primary / selected:** signal-sky fill, dark text ("Save", "+ New profile", active tab).
 - **Danger:** coral fill, dark text (End, Delete, Remove, actions that ask first).
 - **Small:** 4px 10px, 13px, 3px shadow, used inside cards and rows.
-- **Hover / Focus / Active:** lifts 1px on hover; pressed flat on active; focus is a 3px straw outline 2px out.
+- **Hover / Focus / Active:** lifts 1px on hover; pressed flat on active; focus is a 3px outline 2px out (`--focus`: straw in dark, ink in light, where straw is too faint).
 
 ### Segmented control
 - A row of buttons sharing outlines, no shadow, no press movement; the chosen one is signal-sky (Auto/Dark/Light, List/Grid, By app/Every process).
@@ -229,12 +229,18 @@ Gently rounded rectangles (6px) for every panel, row, button and input; full pil
 - **Corner Style:** 6px. **Background:** panel. **Shadow:** panel shadow. **Border:** solid outline. **Padding:** 14px; login card 22px.
 - Card header: caps title on the left, a small button or badge on the right.
 
+### Collapsible card (Settings)
+- Full width, stacked in one column under group headings (Space Grotesk 700, 20px), 10px apart. Closed by default, open ones remembered per device.
+- **Header:** 48px bar, chevron + caps title on the left; chips on the right say what is inside without opening it (On/Off, "not saved", the PC). A chip never shows a state that isn't known yet.
+- **Hover:** inset fill. **Focus:** the normal ring. **Open:** a solid line under the header, which sticks to the top while the card is in view.
+- Form fields stay at most 560px wide, help text 60ch. A second form inside is set off by the dashed divider.
+
 ### List rows
 - Inset fill, outline, 6px, no shadow; name in Inter 600 with a 12px stone sub-line; optional bar, mono value and chip on the right. Selected row turns signal-sky.
 
 ### Inputs / Fields
 - **Style:** panel fill, outline, 6px, same padding as buttons. Labels sit above in 13px 600.
-- **Focus:** 3px straw outline. Checkboxes and range sliders use the signal-sky accent.
+- **Focus:** 3px outline (`--focus`). Checkboxes and range sliders use the signal-sky accent.
 
 ### Navigation
 - Page tabs are full buttons in caps; the current page is signal-sky. A page whose module can't run on the selected PC is dimmed and struck through, and the page shows a straw banner with the reason and fix.

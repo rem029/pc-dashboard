@@ -7,7 +7,7 @@ import type { BlockId } from '../statsLayout.ts';
 import { errorText } from '../api.ts';
 import { useApp } from '../state.tsx';
 import { ask } from '../dialog.tsx';
-import { Err } from '../ui.tsx';
+import { Err, Fold } from '../ui.tsx';
 import { useUnsaved } from '../unsaved.tsx';
 
 const MAX = 120;
@@ -29,12 +29,11 @@ function NameInput({ row, value, set, id }: { row: SpecRow; value: string; set: 
 export function SpecsCard() {
   const { agentId, specEdits } = useApp();
   return (
-    <div className="card specs-card">
-      <div className="card-h"><h2>PC specs</h2>{agentId && <span className="badge">PC: {agentId}</span>}</div>
+    <Fold id="specs" title="PC specs" right={agentId && <span className="badge">PC: {agentId}</span>}>
       {!agentId ? <p className="dim">No PC is online.</p>
         : !specEdits ? <p className="dim">Loading…</p> // never show an empty form: saving it would wipe the stored names
           : <Specs key={agentId} />}
-    </div>
+    </Fold>
   );
 }
 
@@ -96,7 +95,7 @@ function SpecsForm({ close }: { close: (msg: string) => void }) {
   };
   return (
     <form className="specs-edit" ref={form} tabIndex={-1} aria-label="Edit PC specs" onSubmit={submit}>
-      {found.length > 0 && <h3>Found on this PC</h3>}
+      {found.length > 0 && <h4>Found on this PC</h4>}
       <div className="specs">
         {found.map((r) => (
           <div key={r.key}>
@@ -105,12 +104,12 @@ function SpecsForm({ close }: { close: (msg: string) => void }) {
           </div>
         ))}
       </div>
-      <h3>Parts a PC can't detect</h3>
+      <h4>Parts a PC can't detect</h4>
       <div className="specs">
-        {SUGGESTED.map((l) => (
+        {SUGGESTED.map((l, i) => (
           <div key={l}>
-            <label htmlFor={`spec-${l}`}>{l}</label>
-            <input id={`spec-${l}`} type="text" maxLength={MAX} placeholder="Name or model" value={suggested[l]} onChange={(e) => setSuggested({ ...suggested, [l]: e.target.value })} />
+            <label htmlFor={`spec-part-${i}`}>{l}</label>
+            <input id={`spec-part-${i}`} type="text" maxLength={MAX} placeholder="Name or model" value={suggested[l]} onChange={(e) => setSuggested({ ...suggested, [l]: e.target.value })} />
           </div>
         ))}
         {added.map((r) => (
