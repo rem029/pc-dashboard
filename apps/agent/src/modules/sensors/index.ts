@@ -4,10 +4,11 @@ import { platform } from 'node:os';
 import type { AgentModule } from '../types.ts';
 import type { SensorReader } from './types.ts';
 import * as linux from './linux.ts';
+import { readDisks } from './disks-linux.ts';
 import { readSpecs } from './specs-linux.ts';
 
 const READERS: Partial<Record<NodeJS.Platform, SensorReader>> = {
-  linux: { ...linux, readSpecs },
+  linux: { ...linux, readSpecs, readDisks },
 };
 
 // Platform without a reader: every value is empty, the rest of the agent keeps working.
@@ -18,6 +19,7 @@ const none: SensorReader = {
   }),
   sensorLabels: () => ({ fans: {}, nvme: {} }),
   readSpecs: () => [],
+  readDisks: async () => [],
 };
 
 export const reader = READERS[platform()] ?? none;
@@ -26,5 +28,7 @@ export const sensors: AgentModule = {
   id: 'sensors',
   title: 'Sensors',
   available: () => (reader !== none ? { ok: true } : { ok: false, reason: `not built for ${platform()} yet (Windows comes in phase 8)` }),
-  commands: {},
+  commands: {
+    'sensors.disks': () => reader.readDisks(),
+  },
 };

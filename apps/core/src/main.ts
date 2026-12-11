@@ -20,6 +20,7 @@ import { pruneNetLog, startNetLog } from './netlog.ts';
 import { api } from './routes.ts';
 import { serveStatic } from './static.ts';
 import { mcp } from './mcp.ts';
+import { display } from './display.ts';
 
 const log = logger('core');
 if (!process.env.AGENT_TOKEN) log.warn('AGENT_TOKEN not set, using the dev token (fine on 127.0.0.1 only)');
@@ -27,6 +28,7 @@ if (!process.env.AGENT_TOKEN) log.warn('AGENT_TOKEN not set, using the dev token
 const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', 'http://x');
   try {
+    if (url.pathname === '/api/display') return await display(req, res, url);
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);
     if (url.pathname === '/mcp') return await mcp(req, res);
     serveStatic(req, res, url);
