@@ -9,6 +9,7 @@ import type { Section } from '../../shared/settings.ts';
 import { storeSample } from './history.ts';
 import { agentValues, hasAgentValues, saveAgent } from './settings.ts';
 import { touchAgent } from './registry.ts';
+import { saveRun } from './stress.ts';
 
 const log = logger('agents');
 type Agent = { ws: WebSocket; hello: Hello; last: Sample | null };
@@ -83,7 +84,17 @@ function onHello(ws: WebSocket, agentId: string, hello: Hello) {
   for (const s of agentSections(agentId)) {
     if (!hasAgentValues(agentId, s.id) && hello.settings?.[s.id]) saveAgent(agentId, s, hello.settings[s.id]);
   }
-  pushSettings(agentId).catch((e) => log.warn(`settings push to ${agentId} failed`, e));
+  const hasStress = hello.modules.some((m) => m.id === 'stress' && m.available.ok);
+  pushSettings(agentId)
+    .catch((e) => log.warn(`settings push to ${agentId} failed`, e))
+    .then(() => {
+      if (!hasStress || agents.get(agentId)?.ws !== ws) return;
+      return command(agentId, 'stress.last', {})
+        .then((run) => {
+          if (run && saveRun(agentId, run)) log.info(`caught up stress run for ${agentId}`, { id: run.id });
+        })
+        .catch((e) => log.warn(`stress.last from ${agentId} failed`, e));
+    });
   broadcast({ type: 'agents', agents: agentList() });
 }
 
@@ -109,6 +120,12 @@ export function onAgentSocket(ws: WebSocket, registeredId: string | null) {
       terminalOut(msg.type, msg.payload);
     } else if (msg.type === 'remote.signal' || msg.type === 'remote.exit') {
       remoteOut(msg.type, msg.payload);
+    } else if (msg.type === 'stress.done' && agentId) {
+      try {
+        if (saveRun(agentId, msg.payload)) log.info(`stress run saved for ${agentId}`, { id: msg.payload?.id, end: msg.payload?.end });
+      } catch (e) {
+        log.error(`saving stress run from ${agentId} failed`, e);
+      }
     } else if (msg.id && pending.has(msg.id)) {
       pending.get(msg.id)!(msg);
       pending.delete(msg.id);

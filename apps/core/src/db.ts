@@ -67,6 +67,16 @@ const MIGRATIONS: ((db: DatabaseSync) => void)[] = [
     );
     CREATE INDEX net_log_agent_last ON net_log (agent, last_ts);
     CREATE INDEX net_log_agent_app_addr ON net_log (agent, app, address);`),
+  // 8: finished stress test runs per PC (stress.ts)
+  (db) => db.exec(`
+    CREATE TABLE stress_runs (
+      id TEXT NOT NULL,
+      agent TEXT NOT NULL,
+      started_ts INTEGER NOT NULL,
+      data TEXT NOT NULL,
+      PRIMARY KEY (agent, id)
+    );
+    CREATE INDEX stress_runs_agent_started ON stress_runs (agent, started_ts);`),
 ];
 
 export function openDb(path = DB_PATH): DatabaseSync {

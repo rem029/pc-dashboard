@@ -52,6 +52,7 @@ button:active { transform: translate(var(--sh), var(--sh)); box-shadow: 0 0 0 va
 button.primary, button.on { background: var(--sky); color: var(--on-accent); }
 button.danger { background: var(--red); color: #111; }
 button.small { padding: 4px 10px; font-size: 13px; --sh: 3px; }
+button:disabled { opacity: .5; cursor: not-allowed; transform: none; box-shadow: none; }
 input:focus, select:focus, button:focus-visible, summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 input::placeholder { color: var(--muted); opacity: 1; }
 input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--sky); padding: 0; }
@@ -445,3 +446,24 @@ table.nets tr.net-sub td:first-child { padding-left: 24px; }
 table.audit td small { white-space: normal; max-width: none; overflow-wrap: anywhere; }
 @media (max-width: 520px) { table.audit .sm-only { display: block; } }
 @media (prefers-reduced-motion: no-preference) { .fold > summary::before { transition: transform .12s ease-out; } }
+
+/* ---------- stress test ---------- */
+/* Five test kinds in one picker: less padding so they fit a 320 px phone. */
+@media (max-width: 400px) { .stress-kinds .seg button { padding: 6px 5px; font-size: 12px; } }
+.stress-chips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.stress-timer { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.stress-timer .v { font-size: 34px; font-weight: 700; line-height: 1.1; }
+.stress-timer .v small { font-size: 15px; color: var(--muted); font-weight: 400; }
+.stress-stop { min-height: 44px; padding: 10px 22px; font-size: 16px; }
+table.nets tr.stress-rep-row:hover td { background: none; }
+.stress-rep { background: var(--card2); border: var(--bw) solid var(--border); border-radius: var(--r); padding: 12px; margin: 4px 0; }
+.stress-reason { margin: 0 0 8px; }
+.stress-errors { border: var(--bw) solid var(--err); border-radius: var(--r); padding: 10px 12px; margin: 0 0 10px; background: var(--card); }
+.stress-errors ul { margin: 8px 0 0; padding-left: 18px; font-size: 12px; overflow-wrap: anywhere; }
+.stress-errors li + li { margin-top: 4px; }
+.stress-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin: 12px 0; }
+.stress-charts .stress-chart { background: var(--card); box-shadow: none; margin-top: 0; }
+@media (max-width: 520px) {
+  .stress-timer .v { font-size: 28px; }
+  .stress-stop { width: 100%; }
+}

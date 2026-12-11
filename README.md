@@ -32,6 +32,7 @@ command to run, so you don't need to set these up in advance:
 |---|---|
 | Stats, task manager, terminal, actions | nothing extra |
 | Fan control | write access to the fan headers: `sudo packaging/linux/install-fan-access.sh $USER <chip> <header numbers>` (the Fans page shows the exact line) |
+| Stress test | `stress-ng`, e.g. `sudo dnf install stress-ng` or `sudo apt install stress-ng`; the GPU test also needs GStreamer with its OpenGL plugins (the page shows the command) |
 | Remote control | a Wayland desktop with the screen-sharing portal (KDE Plasma, GNOME), Python GObject (`python3-gobject`), GStreamer with `pipewiresrc`, `vah264enc` (VA-API GPU encoder), `webrtcbin` and `nicesink` (`libnice-gstreamer1`), and `wl-clipboard` for clipboard sync |
 
 ## Install

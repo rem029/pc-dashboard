@@ -8,9 +8,9 @@ export function Bar({ pct, cls = '' }: { pct: number | null | undefined; cls?: s
   return <div className="bar"><i className={cls} style={{ width: `${Math.max(0, Math.min(100, pct ?? 0))}%` }} /></div>;
 }
 
-export function TempChip({ v, lim }: { v: number | null | undefined; lim: Limits }) {
+export function TempChip({ v, lim, name }: { v: number | null | undefined; lim: Limits; name?: string }) {
   const l = level(v, lim);
-  return <span className={`chip ${l}`}>{n0(v)}°C · {LEVEL_TEXT[l]}</span>;
+  return <span className={`chip ${l}`}>{name ? `${name} ` : ''}{n0(v)}°C · {LEVEL_TEXT[l]}</span>;
 }
 
 export function Kv({ rows }: { rows: [string, ReactNode][] }) {
