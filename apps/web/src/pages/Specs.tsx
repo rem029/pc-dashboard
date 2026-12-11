@@ -6,10 +6,24 @@ import { cleanValues, type SpecRow } from '../../../shared/specs.ts';
 import type { BlockId } from '../statsLayout.ts';
 import { errorText } from '../api.ts';
 import { useApp } from '../state.tsx';
+import { ask } from '../dialog.tsx';
 
 const MAX = 120;
 // Parts a PC can't report about itself; offered as empty rows.
 const SUGGESTED = ['Case', 'Power supply', 'CPU cooler', 'Case fans'];
+
+const withSuggested = (own: { label: string; value: string }[]) =>
+  [...own, ...SUGGESTED.filter((l) => !own.some((r) => r.label === l)).map((label) => ({ label, value: '' }))];
+
+// Text box for a found part; ↺ (only when changed) puts the found name back.
+function NameInput({ row, value, set }: { row: SpecRow; value: string; set: (v: string) => void }) {
+  return (
+    <span className="name-input">
+      <input type="text" maxLength={MAX} aria-label={`${row.label}: name`} placeholder={row.value} value={value} onChange={(e) => set(e.target.value)} />
+      {value !== row.value && <button type="button" className="small" aria-label={`Reset ${row.label} to ${row.value}`} title={`Reset to ${row.value}`} onClick={() => set(row.value)}>↺</button>}
+    </span>
+  );
+}
 
 export function SpecsCard() {
   const { agentId, specEdits } = useApp();
@@ -27,10 +41,7 @@ function SpecsForm() {
   const { agent, specEdits, setSpecEdits } = useApp();
   const found: SpecRow[] = agent?.specs ?? [];
   const [values, setValues] = useState(specEdits?.values ?? {});
-  const [extra, setExtra] = useState(() => {
-    const own = specEdits?.extra ?? [];
-    return [...own, ...SUGGESTED.filter((l) => !own.some((r) => r.label === l)).map((label) => ({ label, value: '' }))];
-  });
+  const [extra, setExtra] = useState(() => withSuggested(specEdits?.extra ?? []));
   const [msg, setMsg] = useState('');
   const setRow = (i: number, r: { label?: string; value?: string }) => setExtra(extra.map((x, j) => (j === i ? { ...x, ...r } : x)));
   const submit = async (e: FormEvent) => {
@@ -39,14 +50,18 @@ function SpecsForm() {
     const v = cleanValues(found, values);
     try { await setSpecEdits({ values: v, extra: rows }); setValues(v); setMsg('Saved.'); } catch (err) { setMsg(`Not saved: ${errorText(err)}`); }
   };
+  const reset = async () => {
+    if (!(await ask({ title: 'Reset the PC specs?', body: 'Every name goes back to the one found on this PC, and the parts you added (case, power supply, …) are removed, on all devices.', ok: 'Reset', danger: true }))) return;
+    try { await setSpecEdits({ values: {}, extra: [] }); setValues({}); setExtra(withSuggested([])); setMsg('Reset.'); } catch (err) { setMsg(`Not reset: ${errorText(err)}`); }
+  };
   return (
     <form className="specs-edit" onSubmit={submit}>
-      <p className="hint">{found.length ? 'Found on this PC. Change any name; clear it to get the found one back.' : 'This PC reported no specs (its agent may need an update).'}</p>
+      <p className="hint">{found.length ? 'Found on this PC. Change any name; ↺ puts the found one back.' : 'This PC reported no specs (its agent may need an update).'}</p>
       {found.map((r) => (
-        <label key={r.key}>
+        <div className="own" key={r.key}>
           <span>{r.label}</span>
-          <input type="text" maxLength={MAX} placeholder={r.value} value={values[r.key] ?? r.value} onChange={(e) => setValues({ ...values, [r.key]: e.target.value })} />
-        </label>
+          <NameInput row={r} value={values[r.key] ?? r.value} set={(v) => setValues({ ...values, [r.key]: v })} />
+        </div>
       ))}
       <p className="hint">Parts a PC can't detect. Fill in what you have.</p>
       {extra.map((r, i) => (
@@ -58,6 +73,7 @@ function SpecsForm() {
       <div className="row">
         <button className="primary">Save</button>
         <button type="button" onClick={() => setExtra([...extra, { label: '', value: '' }])}>Add part</button>
+        <button type="button" onClick={reset}>Reset all</button>
         <span className="hint" role="status">{msg}</span>
       </div>
     </form>
@@ -80,8 +96,9 @@ export function TileNames({ id, names, set }: { id: BlockId; names: Record<strin
   return (
     <>
       {(agent?.specs ?? []).filter((r) => mine(r.key)).map((r) => (
-        <input key={r.key} className="tile-name" type="text" maxLength={MAX} aria-label={`${r.label}: name`} placeholder={r.value}
-          value={names[r.key] ?? specEdits.values[r.key] ?? r.value} onChange={(e) => set({ ...names, [r.key]: e.target.value })} />
+        <div className="tile-name" key={r.key}>
+          <NameInput row={r} value={names[r.key] ?? specEdits.values[r.key] ?? r.value} set={(v) => set({ ...names, [r.key]: v })} />
+        </div>
       ))}
     </>
   );
