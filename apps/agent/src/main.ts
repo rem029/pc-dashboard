@@ -10,6 +10,7 @@ import type { AgentModule } from './modules/types.ts';
 import { sensors, reader } from './modules/sensors/index.ts';
 import { fans, initFans, fanSummary } from './modules/fans/index.ts';
 import { processes } from './modules/processes/index.ts';
+import { network } from './modules/network/index.ts';
 import { terminalModule } from './modules/terminal/index.ts';
 import { actions } from './modules/actions/index.ts';
 import { remoteModule } from './modules/remote/index.ts';
@@ -25,7 +26,7 @@ const TOKEN = process.env.AGENT_TOKEN ?? 'dev-agent-token';
 const AGENT_ID = process.env.AGENT_ID ?? hostname();
 
 const conn = connect({ url: CORE_URL, token: TOKEN, agentId: AGENT_ID, onOpen: sayHello, onClose, handle });
-const MODULES: AgentModule[] = [sensors, fans, processes, terminalModule(conn.send), actions, remoteModule(conn.send), update];
+const MODULES: AgentModule[] = [sensors, fans, processes, network, terminalModule(conn.send), actions, remoteModule(conn.send), update];
 loadCachedSettings(MODULES);
 
 function sayHello() {

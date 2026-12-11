@@ -1,6 +1,7 @@
 // Payloads and results of the commands a browser sends to an agent (POST /api/agents/:id/command).
 // Types only. The agent returns these, the web UI reads them, `npm run check` keeps both in step.
 import type { Availability, BrowserCommand } from './protocol.ts';
+import type { NetworkState } from './network.ts';
 import type { UpdateInfo } from './updates.ts';
 
 // ---------- fans ----------
@@ -72,6 +73,7 @@ export type CommandResults = AllCommands<{
   'fans.test': FansState;
   'processes.list': ProcessList;
   'processes.end': string;
+  'network.state': NetworkState;
   'actions.list': ActionInfo[];
   'actions.run': string;
   'update.info': UpdateInfo;
