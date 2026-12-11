@@ -67,7 +67,7 @@ function metricName(metric: string, agentId: string): string {
   }
   if (metric.startsWith('nvme:')) {
     const id = metric.slice(5);
-    return getJSON('ui.drives')?.labels?.[id] || labels?.nvme[id] || id;
+    return getJSON('ui.specs')?.[agentId]?.values?.[id] || getJSON('ui.drives')?.labels?.[id] || labels?.nvme[id] || id;
   }
   return METRICS.find((m) => m.id === metric)?.label ?? metric;
 }

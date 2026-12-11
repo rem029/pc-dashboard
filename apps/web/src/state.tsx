@@ -1,11 +1,12 @@
 // App-wide state, one React context:
 //   - the live WebSocket to core (agents list, 1 s samples, terminal messages, alerts)
 //   - the selected PC (agent) and its last 60 samples
-//   - shared display settings stored in core (ui.fans, ui.drives, ui.actions) + core service settings
+//   - shared display settings stored in core (ui.fans, ui.drives, ui.actions, ui.specs) + core service settings
 // Pages read it with useApp().
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Sample } from '../../shared/protocol.ts';
 import type { AgentSummary, SettingsReply } from '../../shared/api.ts';
+import { mergeSpecs, type AllSpecEdits, type SpecEdits, type SpecRow } from '../../shared/specs.ts';
 import type { Values } from '../../shared/settings.ts';
 import type { AlertEvent, Firing } from '../../shared/alerts.ts';
 import { api, isLeaving } from './api.ts';
@@ -38,6 +39,9 @@ type App = {
   fanPrefs: FanPrefs;
   setFanPrefs: (p: FanPrefs) => Promise<void>;
   driveLabels: Record<string, string>;
+  specs: SpecRow[];        // the selected PC's specs, with the user's changes
+  specEdits: SpecEdits | null; // null = not loaded yet
+  setSpecEdits: (e: SpecEdits) => Promise<void>;
   hiddenActions: string[];
   setHiddenActions: (h: string[]) => Promise<void>;
   // names: the user's name (ui.*) or the default the agent found (chip header, drive model)
@@ -69,6 +73,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [coreCfg, setCoreCfg] = useState<Record<string, Values>>({});
   const [fanPrefs, setFanPrefsState] = useState<FanPrefs>({ shown: null, labels: {} });
   const [driveLabels, setDriveLabels] = useState<Record<string, string>>({});
+  const [allSpecEdits, setAllSpecEdits] = useState<AllSpecEdits | null>(null);
   const [hiddenActions, setHiddenActionsState] = useState<string[]>([]);
   const [firing, setFiring] = useState<Firing[]>([]);
   const [logTick, setLogTick] = useState(0);
@@ -164,6 +169,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     reloadCoreCfg();
     api<{ labels?: Record<string, string> } | null>('/api/settings/ui.drives').then((d) => setDriveLabels(d?.labels ?? {})).catch(() => {});
+    api<AllSpecEdits | null>('/api/settings/ui.specs').then((e) => setAllSpecEdits(e ?? {})).catch(() => {});
     api<{ hidden?: string[] } | null>('/api/settings/ui.actions').then((a) => setHiddenActionsState(a?.hidden ?? [])).catch(() => {});
     api<Partial<FanPrefs> | null>('/api/settings/ui.fans').then((s) => { if (s) setFanPrefsState({ shown: s.shown ?? null, labels: s.labels ?? {} }); }).catch(() => {});
   }, [reloadCoreCfg]);
@@ -172,6 +178,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     await api('/api/settings/ui.fans', { method: 'PUT', body: p });
     setFanPrefsState(p);
   };
+  const setSpecEdits = async (e: SpecEdits) => {
+    // read first: another device may have changed another PC's specs
+    const all = { ...(await api<AllSpecEdits | null>('/api/settings/ui.specs')), [agentId]: e };
+    await api('/api/settings/ui.specs', { method: 'PUT', body: all });
+    setAllSpecEdits(all);
+  };
   const setHiddenActions = async (h: string[]) => {
     setHiddenActionsState(h);
     await api('/api/settings/ui.actions', { method: 'PUT', body: { hidden: h } });
@@ -179,14 +191,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const agent = agents.find((a) => a.id === agentId);
   const labels = agent?.labels ?? { fans: {}, nvme: {} };
+  const specEdits = allSpecEdits && (allSpecEdits[agentId] ?? { values: {}, extra: [] });
+  const specs = mergeSpecs(agent?.specs, specEdits ?? undefined);
   const fanHeader = (id: string) => (id === 'gpu' ? 'Graphics card' : labels.fans[id] ?? id);
   const fanLabel = (id: string) => fanPrefs.labels[id] || (id === 'gpu' ? 'GPU fans' : fanHeader(id));
   const driveModel = (id: string) => labels.nvme[id] ?? id;
-  const driveLabel = (id: string) => driveLabels[id] || driveModel(id);
+  const driveLabel = (id: string) => specEdits?.values[id] || driveLabels[id] || driveModel(id);
 
   const value: App = {
     status, agents, agentId, setAgentId, agent, sample, sampleAt, stale, live, connected, send, onTerminal, onRemote, firing, onAlert, logTick, updateAvailable,
-    coreCfg, reloadCoreCfg, fanPrefs, setFanPrefs, driveLabels, hiddenActions, setHiddenActions,
+    coreCfg, reloadCoreCfg, fanPrefs, setFanPrefs, driveLabels, specs, specEdits, setSpecEdits, hiddenActions, setHiddenActions,
     fanHeader, fanLabel, driveModel, driveLabel,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

@@ -17,6 +17,7 @@ import { listRegistered } from './registry.ts';
 import { history } from './history.ts';
 import { firingList, getRules, readLog } from './alerts.ts';
 import { audit, readAudit } from './audit.ts';
+import { mergeSpecs, specText, type AllSpecEdits } from '../../shared/specs.ts';
 import { readBody } from './http.ts';
 
 const log = logger('mcp');
@@ -58,7 +59,7 @@ const fanShown = (id: string, rpm: number | null) => {
   const shown = getJSON('ui.fans')?.shown;
   return Array.isArray(shown) ? shown.includes(id) : id === 'gpu' || (rpm ?? 0) > 0;
 };
-const driveName = (pc: string, id: string) => getJSON('ui.drives')?.labels?.[id] || agentLabels(pc)?.nvme[id] || id;
+const driveName = (pc: string, id: string) => getJSON('ui.specs')?.[pc]?.values?.[id] || getJSON('ui.drives')?.labels?.[id] || agentLabels(pc)?.nvme[id] || id;
 
 // Which PC: the one asked for, or the only one online.
 function pickPc(arg: unknown): string {
@@ -113,7 +114,7 @@ const PC_ARG = { pc: { type: 'string', description: 'PC id from list_pcs. Option
 const TOOLS: Tool[] = [
   {
     name: 'list_pcs',
-    description: 'List the PCs this dashboard watches: id, name, online or not, OS, agent version, last seen.',
+    description: 'List the PCs this dashboard watches: id, name, online or not, OS, agent version, last seen. For the hardware use get_specs.',
     inputSchema: { type: 'object', properties: {} },
     run: () => {
       const online = new Map(agentList().map((a) => [a.id, a]));
@@ -121,6 +122,16 @@ const TOOLS: Tool[] = [
       const rows = reg.map((r) => ({ id: r.id, name: r.name, online: online.has(r.id), os: online.get(r.id)?.os ?? null, version: online.get(r.id)?.version ?? null, lastSeen: r.last_seen && new Date(r.last_seen).toISOString() }));
       for (const a of online.values()) if (!reg.some((r) => r.id === a.id)) rows.push({ id: a.id, name: a.id, online: true, os: a.os, version: a.version, lastSeen: new Date().toISOString() });
       return rows;
+    },
+  },
+  {
+    name: 'get_specs',
+    description: 'The hardware of a PC: processor, graphics card, motherboard + BIOS, memory sticks, drives, operating system, and parts the user added (case, power supply, cooler, ...). Use it for "what GPU do I have" or "can my PC run this".',
+    inputSchema: { type: 'object', properties: PC_ARG },
+    run: (a) => {
+      const pc = pickPc(a.pc);
+      const edits: AllSpecEdits = getJSON('ui.specs') ?? {};
+      return { pc, parts: mergeSpecs(agentList().find((x) => x.id === pc)?.specs, edits[pc]).map((r) => ({ part: r.label, name: specText(r) })) };
     },
   },
   {

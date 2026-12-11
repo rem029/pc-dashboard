@@ -6,6 +6,7 @@
 //                 { id, ok: true, result } | { id, ok: false, error }   reply to a command
 // core -> agent:  { type: <command>, id?, payload }               id set = a reply is expected
 import type { Section, Values } from './settings.ts';
+import type { SpecRow } from './specs.ts';
 
 export const PROTOCOL_VERSION = 3;
 
@@ -35,6 +36,7 @@ export type Hello = {
   modules: ModuleInfo[];
   // Default names for ids found on this PC (the user can rename them in the UI).
   labels: { fans: Record<string, string>; nvme: Record<string, string> };
+  specs?: SpecRow[];                // CPU, graphics card, motherboard, … (agents before 0.8 don't send it)
   settings: Record<string, Values>; // the module settings the agent runs with now (its cache)
 };
 

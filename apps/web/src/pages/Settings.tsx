@@ -13,6 +13,7 @@ import { dateTime } from '../format.ts';
 import { setTheme, setView, useTheme, useView } from '../prefs.ts';
 import { Card, Err, FixBox, Seg } from '../ui.tsx';
 import { ask } from '../dialog.tsx';
+import { SpecsCard } from './Specs.tsx';
 import { UpdatesCard } from './Updates.tsx';
 
 export function Settings() {
@@ -23,6 +24,7 @@ export function Settings() {
   return (
     <section>
       <div className="cols" style={{ marginTop: 0 }}>
+        <SpecsCard />
         <Account />
         <UpdatesCard />
         <Appearance />

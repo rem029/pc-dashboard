@@ -13,7 +13,7 @@ import type { Sample } from '../../../../shared/protocol.ts';
 import type { Section, Values } from '../../../../shared/settings.ts';
 import { defaults } from '../../../../shared/settings.ts';
 import type { AgentModule } from '../types.ts';
-import { sensorLabels } from '../sensors/index.ts';
+import { reader } from '../sensors/index.ts';
 import type { FansState, FanState, FanHeaderState } from '../../../../shared/commands.ts';
 import { validateConfig, profileDuty, floorOf, toFanPct, smoothStep, type FanConfig, type Limits } from './engine.ts';
 import { HEADERS, header, readPwm, readRpm, writePwm, writable, accessCommand, gpuFanReason, READ_ONLY } from './headers-linux.ts';
@@ -37,7 +37,7 @@ const limits = (): Limits => ({ hardFloor: settings.hardFloor as number, pumpFlo
 
 // ---------- temperature sources a graph profile can follow ----------
 function sources(): Record<string, string> {
-  const nvme = Object.entries(sensorLabels().nvme).map(([id, label]) => [id, `Drive: ${label}`]);
+  const nvme = Object.entries(reader.sensorLabels().nvme).map(([id, label]) => [id, `Drive: ${label}`]);
   return { cpu: 'CPU package', gpuJunction: 'GPU hotspot (junction)', gpuEdge: 'GPU edge', ...Object.fromEntries(nvme) };
 }
 function temps(s: Sample | null): Record<string, number | null> {

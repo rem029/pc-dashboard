@@ -1,6 +1,7 @@
 // REST replies (browser <-> core). Types only. Errors are always { error: string } with a 4xx/5xx status.
 import type { Availability, Sample } from './protocol.ts';
 import type { Section, Values } from './settings.ts';
+import type { SpecRow } from './specs.ts';
 
 export type AuthState = { loggedIn: boolean; setup: boolean; minPassword: number; dev: boolean };   // GET /api/auth
 export type Ok = { ok: true };                                                         // login, setup, logout, password, ...
@@ -8,6 +9,7 @@ export type Ok = { ok: true };                                                  
 export type AgentSummary = {                                                           // GET /api/agents, WS {type:'agents'}
   id: string; os: string; version: string;
   labels: { fans: Record<string, string>; nvme: Record<string, string> };
+  specs: SpecRow[];
   modules: { id: string; title: string; available: Availability }[];
 };
 

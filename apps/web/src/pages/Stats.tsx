@@ -1,9 +1,11 @@
 // Stats page: blocks (CPU, GPU, memory, power, drives, fans, top processes, history) placed by the device's layout (statsLayout.ts).
-import { useEffect, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import type { Sample } from '../../../shared/protocol.ts';
+import { cleanValues } from '../../../shared/specs.ts';
 import type { HistoryReply } from '../../../shared/api.ts';
 import { api, cmd, errorText } from '../api.ts';
 import { useApp } from '../state.tsx';
+import { useUnsaved } from '../unsaved.tsx';
 import { LIMITS, ghz, n0, n1, usageLevel } from '../format.ts';
 import { Bar, Card, Err, Kv, Seg, TempChip } from '../ui.tsx';
 import { ask } from '../dialog.tsx';
@@ -11,14 +13,24 @@ import { LineChart } from '../LineChart.tsx';
 import { setView, useLayout, useView } from '../prefs.ts';
 import { BLOCKS, cleanLayout, flexFor, type BlockId, type Layout } from '../statsLayout.ts';
 import { CellBar, EditBar, HiddenTray, RowTools, SepEdit, useLayoutDrag } from './StatsLayoutEdit.tsx';
+import { TileNames } from './Specs.tsx';
 import { coresHint, groupProcs, withAppNames } from './procs.ts';
 import type { Page } from '../App.tsx';
 
+// Part names typed in Edit layout and not saved yet (by spec row key), so the tile shows them while typing.
+const TypedNames = createContext<Record<string, string>>({});
+
 export function Stats({ go }: { go: (p: Page) => void }) {
-  const { sample, sampleAt, stale, connected, agentId } = useApp();
+  const { sample, sampleAt, stale, connected, agentId, agent, specEdits, setSpecEdits } = useApp();
   const saved = useLayout();
   const [draft, setDraft] = useState<Layout | null>(null); // set while editing: the page itself is the editor
+  const [names, setNames] = useState<Record<string, string>>({}); // part names typed while editing
   const editing = draft != null;
+  useUnsaved(Object.keys(names).length ? 'The part names you typed are not saved yet.' : '');
+  const closeEdit = () => { setDraft(null); setNames({}); };
+  const saveNames = async () => {
+    if (specEdits && Object.keys(names).length) await setSpecEdits({ ...specEdits, values: cleanValues(agent?.specs ?? [], { ...specEdits.values, ...names }) });
+  };
   const layout = draft ?? saved;
   const dnd = useLayoutDrag(layout, setDraft);
   const since = new Date(sampleAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -42,6 +54,7 @@ export function Stats({ go }: { go: (p: Page) => void }) {
             <div key={it.id} data-chip style={flexFor(it.w, 14)}
               className={`lcell${stale && STALE_GREY.has(it.id) ? ' stale' : ''}${dnd.liftedBlock === it.id ? ' lifted' : ''}${spot === ii ? ' drop-before' : ''}${spot === items.length && ii === items.length - 1 ? ' drop-after' : ''}`}>
               {editing && <CellBar dnd={dnd} ri={ri} ii={ii} id={it.id} w={it.w} />}
+              {editing && <TileNames id={it.id} names={names} set={setNames} />}
               <div className="lcell-body"><Block id={it.id} go={go} /></div>
             </div>
           ))}
@@ -52,6 +65,7 @@ export function Stats({ go }: { go: (p: Page) => void }) {
   };
 
   return (
+    <TypedNames.Provider value={names}>
     <section>
       {sample && stale && (
         <p className="warn stale-note" role="status">
@@ -59,7 +73,7 @@ export function Stats({ go }: { go: (p: Page) => void }) {
         </p>
       )}
       {editing
-        ? <EditBar draft={draft} onChange={setDraft} close={() => setDraft(null)} />
+        ? <EditBar draft={draft} onChange={setDraft} saveNames={saveNames} close={closeEdit} />
         : <div className="layout-bar"><button className="small" onClick={() => setDraft(cleanLayout(saved, true))}>Edit layout</button></div>}
       {editing && <HiddenTray dnd={dnd} render={(id) => <Block id={id} go={go} />} />}
       <div className={`layout${editing ? ' editing' : ''}${dnd.dragging === 'block' ? ' dragging-block' : ''}`} ref={dnd.listRef}>
@@ -69,6 +83,7 @@ export function Stats({ go }: { go: (p: Page) => void }) {
       </div>
       {dnd.ghost}
     </section>
+    </TypedNames.Provider>
   );
 }
 
@@ -97,6 +112,15 @@ function Block({ id, go }: { id: BlockId; go: (p: Page) => void }) {
 }
 
 // ---------- tiles ----------
+// The part's name under a tile's title (from the PC specs).
+function PartName({ id }: { id: string }) {
+  const { agent, specs } = useApp();
+  const typed = useContext(TypedNames)[id];
+  // an emptied box = the found name, as it will be after saving
+  const name = typed == null ? specs.find((r) => r.key === id)?.value : typed.trim() || agent?.specs.find((r) => r.key === id)?.value;
+  return name ? <div className="part" title={name}>{name}</div> : null;
+}
+
 const maxSeen: Record<string, number> = {}; // highest value seen this session, for bars without a known maximum
 const seen = (key: string, v: number | null | undefined, floor: number) => (maxSeen[key] = Math.max(maxSeen[key] ?? 0, v ?? 0, floor));
 
@@ -104,6 +128,7 @@ function CpuTile({ s }: { s: Sample }) {
   return (
     <div className="card tile">
       <div className="top"><span className="k">Processor</span><TempChip v={s.cpu.temp} lim={LIMITS.cpu} /></div>
+      <PartName id="cpu" />
       <div className="v">{n0(s.cpu.usage)}<small>% busy</small></div>
       <Bar pct={s.cpu.usage} cls={usageLevel(s.cpu.usage)} />
       <Kv rows={[['Temperature', `${n0(s.cpu.temp)} °C`], ['Fastest core', `${ghz(s.cpu.mhz)} GHz`], ['Power', `${n0(s.cpu.watts)} W`]]} />
@@ -117,6 +142,7 @@ function GpuTile({ s }: { s: Sample }) {
   return (
     <div className="card tile">
       <div className="top"><span className="k">Graphics</span><TempChip v={g.junction} lim={LIMITS.gpuJunction} /></div>
+      <PartName id="gpu" />
       <div className="v">{n0(g.usage)}<small>% busy</small></div>
       <Bar pct={g.usage} cls={usageLevel(g.usage)} />
       <Kv rows={[['Hotspot', `${n0(g.junction)} °C`], ['Edge', `${n0(g.edge)} °C`], ['Clock', `${ghz(g.mhz)} GHz`], ['Power', `${n0(g.watts)} W`]]} />
@@ -132,6 +158,7 @@ function MemTile({ s }: { s: Sample }) {
   return (
     <div className="card tile">
       <div className="top"><span className="k">Memory</span><span className={`chip ${memChip}`}>{n0(memPct)}% used</span></div>
+      <PartName id="ram" />
       <div className="v">{n1(m.usedGb)}<small>/ {n0(m.totalGb)} GB</small></div>
       <Bar pct={memPct} cls={usageLevel(memPct)} />
       <Kv rows={[['Free', `${n1(m.totalGb - m.usedGb)} GB`], ...(g ? [['Video memory', `${n1(g.vramUsedGb)} / ${n0(g.vramTotalGb)} GB`] as [string, string]] : [])]} />
@@ -155,14 +182,16 @@ function PowerTile({ s }: { s: Sample }) {
 }
 
 function DrivesTile({ s }: { s: Sample }) {
-  const { driveLabel, driveModel, driveLabels } = useApp();
+  const { driveLabel, driveModel } = useApp();
+  const typed = useContext(TypedNames);
+  const name = (k: string) => (typed[k] == null ? driveLabel(k) : typed[k].trim() || driveModel(k));
   return (
     <div className="card tile">
       <div className="top"><span className="k">Storage temps</span></div>
       <div className="list" style={{ marginTop: 8 }}>
         {Object.entries(s.nvme).map(([k, t]) => (
           <div className="drive" key={k}>
-            <span>{driveLabel(k)}<small>{driveLabels[k] ? driveModel(k) : ''}</small></span>
+            <span>{name(k)}<small>{name(k) !== driveModel(k) ? driveModel(k) : ''}</small></span>
             <TempChip v={t} lim={LIMITS.nvme} />
           </div>
         ))}
