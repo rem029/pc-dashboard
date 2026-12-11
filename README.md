@@ -12,6 +12,10 @@ Set rules on the **Alerts** page, e.g. "CPU above 90 °C for 30 s" or "PC offlin
 
 Quiet hours (Settings → Alerts: quiet hours) hold notifications back at night. Every alert is kept in the Alerts page history.
 
+## KDE desktop widget
+
+Live numbers on a Plasma 6 desktop without a browser, with column, row and grid layouts: see [packaging/plasma](packaging/plasma/README.md).
+
 ## AI access (MCP)
 The dashboard has a read-only [MCP](https://modelcontextprotocol.io) server, so an AI assistant (Open WebUI, Claude, etc.)
 can answer questions like "why is my PC loud?" from live data. Create a token in **Settings → AI access**, then add

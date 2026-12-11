@@ -63,10 +63,14 @@ export type ProcessList = { ncpu: number; measuredOverSec: number; processes: Pr
 // ---------- actions ----------
 export type ActionInfo = { name: string; label: string; confirm: boolean; warn: string | null }; // actions.list -> ActionInfo[]; warn = destructive
 
+// ---------- disks ----------
+export type DiskSpace = { id: string; mount: string; drive: string | null; usedGb: number; totalGb: number }; // sensors.disks
+
 // Result type per command, for the UI's typed cmd() helper. AllCommands fails the type check if a
 // command in BROWSER_COMMANDS has no result type here.
 type AllCommands<T extends Record<BrowserCommand, unknown>> = T;
 export type CommandResults = AllCommands<{
+  'sensors.disks': DiskSpace[];
   'fans.state': FansState;
   'fans.setConfig': FansState;
   'fans.calibrate': FansState;

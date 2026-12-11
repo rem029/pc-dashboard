@@ -12,7 +12,8 @@ import type { FansState, ProcessList } from '../../shared/commands.ts';
 import type { McpInfo } from '../../shared/api.ts';
 import { getJSON, setJSON } from './settings.ts';
 import { originOk } from './auth.ts';
-import { agentList, agentLabels, command, lastSample } from './agents.ts';
+import { agentList, command, lastSample } from './agents.ts';
+import { driveName, fanName, fanShown } from './names.ts';
 import { listRegistered } from './registry.ts';
 import { history } from './history.ts';
 import { firingList, getRules, readLog } from './alerts.ts';
@@ -52,14 +53,6 @@ function tokenOk(req: IncomingMessage): boolean {
 
 // ---------- helpers ----------
 const round = (v: number | null | undefined, d = 1) => (v == null ? null : Math.round(v * 10 ** d) / 10 ** d);
-const fanName = (pc: string, id: string) => getJSON('ui.fans')?.labels?.[id] || agentLabels(pc)?.fans[id] || (id === 'gpu' ? 'GPU fans' : id);
-// Fans the user picked to show (Stats -> Fans -> Customize); null = all.
-// Same rule as the web UI: the user's list, or (no list) every fan that spins + the GPU fan.
-const fanShown = (id: string, rpm: number | null) => {
-  const shown = getJSON('ui.fans')?.shown;
-  return Array.isArray(shown) ? shown.includes(id) : id === 'gpu' || (rpm ?? 0) > 0;
-};
-const driveName = (pc: string, id: string) => getJSON('ui.specs')?.[pc]?.values?.[id] || getJSON('ui.drives')?.labels?.[id] || agentLabels(pc)?.nvme[id] || id;
 
 // Which PC: the one asked for, or the only one online.
 function pickPc(arg: unknown): string {

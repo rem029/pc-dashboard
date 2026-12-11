@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- KConfigXT settings schema for the PC Dashboard Plasma 6 widget. -->
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0
+      http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+    <kcfgfile name=""/>
+    <group name="General">
+        <entry name="address" type="String">
+            <default>http://127.0.0.1:8300</default>
+        </entry>
+        <entry name="apiKey" type="String">
+            <default></default>
+        </entry>
+        <entry name="pc" type="String">
+            <default></default>
+        </entry>
+        <entry name="layoutMode" type="String">
+            <default>auto</default>
+        </entry>
+        <entry name="blocks" type="String">
+            <default>cpu,gpu,memory,fans,storage,alerts,clock,picture</default>
+        </entry>
+        <entry name="blockOrder" type="String">
+            <default>cpu,gpu,memory,fans,storage,alerts,clock,picture</default>
+        </entry>
+        <entry name="showGraphs" type="Bool">
+            <default>true</default>
+        </entry>
+        <entry name="gridColumns" type="Int">
+            <default>0</default>
+        </entry>
+        <entry name="textScale" type="Int">
+            <default>100</default>
+        </entry>
+        <entry name="accent" type="String">
+            <default>#8fb3ff</default>
+        </entry>
+        <entry name="textColor" type="String">
+            <default>#e4e8f2</default>
+        </entry>
+        <entry name="backgroundOpacity" type="Int">
+            <default>100</default>
+        </entry>
+        <entry name="clock24h" type="Bool">
+            <default>true</default>
+        </entry>
+        <entry name="gpuTempSource" type="String">
+            <default>edge</default>
+        </entry>
+        <entry name="pictureFolder" type="String">
+            <default></default>
+        </entry>
+    </group>
+</kcfg>

@@ -43,6 +43,7 @@ export type Hello = {
 // Every command a browser may send to an agent through core (POST /api/agents/:id/command).
 // Terminal + settings.apply are sent by core itself, not by browsers.
 export const BROWSER_COMMANDS = [
+  'sensors.disks',
   'fans.state', 'fans.setConfig', 'fans.calibrate', 'fans.calibrateStop', 'fans.test',
   'processes.list', 'processes.end',
   'network.state',
@@ -52,7 +53,7 @@ export const BROWSER_COMMANDS = [
 ] as const;
 export type BrowserCommand = (typeof BROWSER_COMMANDS)[number];
 // Read-only commands: not written to the audit log.
-export const QUIET_COMMANDS: readonly string[] = ['fans.state', 'processes.list', 'network.state', 'stress.state', 'actions.list', 'update.info'];
+export const QUIET_COMMANDS: readonly string[] = ['sensors.disks', 'fans.state', 'processes.list', 'network.state', 'stress.state', 'actions.list', 'update.info'];
 // update.run is not here: core sends it itself (POST /api/updates/run), with the tag from its own release check.
 
 // Remote video quality presets, picked per screen on each viewing device (bad network = pick a lower one).
