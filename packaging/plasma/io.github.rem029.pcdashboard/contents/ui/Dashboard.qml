@@ -13,7 +13,7 @@ Rectangle {
     property var memHistory: []
     property int historyRev: 0
     property string layoutMode: "auto"
-    property string blocks: "cpu,gpu,memory,fans,storage,alerts,clock,picture"
+    property string blocks: "cpu,gpu,memory,fans,storage,network,alerts,clock,picture"
     property bool showGraphs: true
     property int textScale: 100
     property color accent: "#8fb3ff"
@@ -70,6 +70,10 @@ Rectangle {
             } else if (name === "storage") {
                 if (reply.drives && reply.drives.length > 0)
                     out.push(name);
+            } else if (name === "network") {
+                // with the footer on, network speed goes in the footer line instead of its own block
+                if (!clockFooter && reply.net !== null && reply.net !== undefined)
+                    out.push(name);
             } else if (name === "alerts") {
                 if (effectiveLayout === "grid" || (reply.alerts && reply.alerts.length > 0))
                     out.push(name);
@@ -85,7 +89,19 @@ Rectangle {
     }
 
     readonly property var activeBlocks: activeBlocksKey !== "" ? activeBlocksKey.split(",") : []
-    readonly property bool showFooter: clockFooter && !!reply && (blocks || "").split(",").map(function (b) { return b.trim(); }).indexOf("clock") >= 0
+    readonly property var blockNames: (blocks || "").split(",").map(function (b) { return b.trim(); })
+    readonly property bool footerNet: clockFooter && !!reply && !!reply.net && blockNames.indexOf("network") >= 0
+    readonly property bool showFooter: clockFooter && !!reply && (blockNames.indexOf("clock") >= 0 || footerNet)
+
+    // bytes per second -> "850 KB/s", "12.4 MB/s" (same as NetworkBlock)
+    function speed(v) {
+        if (maskNumbers || v === null || v === undefined || typeof v !== "number" || !isFinite(v))
+            return "—";
+        if (v >= 1e9) return (v / 1e9).toFixed(1) + " GB/s";
+        if (v >= 1e6) return (v / 1e6).toFixed(v >= 1e8 ? 0 : 1) + " MB/s";
+        if (v >= 1e3) return Math.round(v / 1e3) + " KB/s";
+        return Math.round(v) + " B/s";
+    }
     property date now: new Date()
 
     Timer {
@@ -287,8 +303,21 @@ Rectangle {
             anchors { left: parent.left; right: parent.right; top: parent.top }
         }
 
-        // time on the left edge, date on the right edge
+        // time on the left edge, network speed in the middle, date on the right edge
         Text {
+                renderType: Text.QtRendering // stays sharp when the block is scaled
+                visible: root.footerNet
+                anchors.centerIn: parent
+                text: "↓ " + root.speed(root.reply && root.reply.net ? root.reply.net.downBps : null)
+                    + "     ↑ " + root.speed(root.reply && root.reply.net ? root.reply.net.upBps : null)
+                color: root.textColor
+                font.family: "Noto Sans"
+                font.weight: Font.Light
+                font.pixelSize: Math.max(10, Math.round(footer.timePx * 0.62))
+        }
+
+        Text {
+                visible: root.blockNames.indexOf("clock") >= 0
                 renderType: Text.QtRendering // stays sharp when the block is scaled
                 anchors { left: parent.left; verticalCenter: parent.verticalCenter }
                 text: root.clock24h ? Qt.formatTime(root.now, "HH:mm") : Qt.formatTime(root.now, "hh:mm AP")
@@ -300,6 +329,7 @@ Rectangle {
 
         Text {
                 renderType: Text.QtRendering // stays sharp when the block is scaled
+                visible: root.blockNames.indexOf("clock") >= 0
                 anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                 text: Qt.formatDate(root.now, "dddd · d MMMM").toUpperCase()
                 color: root.dimColor
@@ -330,6 +360,7 @@ Rectangle {
                 if (slot.blockId === "memory") return memComp;
                 if (slot.blockId === "fans") return fansComp;
                 if (slot.blockId === "storage") return storageComp;
+                if (slot.blockId === "network") return netComp;
                 if (slot.blockId === "alerts") return alertsComp;
                 if (slot.blockId === "clock") return clockComp;
                 if (slot.blockId === "picture") return pictureComp;
@@ -396,6 +427,21 @@ Rectangle {
             id: fansComp
             FansBlock {
                 fans: root.reply && root.reply.fans ? root.reply.fans : []
+                masked: root.maskNumbers
+                accent: root.accent
+                textColor: root.textColor
+                dimColor: root.dimColor
+                lineColor: root.lineColor
+                mode: slot.mode
+                showDivider: slot.showDivider
+                unit: slot.unit
+            }
+        }
+
+        Component {
+            id: netComp
+            NetworkBlock {
+                net: root.reply ? root.reply.net : null
                 masked: root.maskNumbers
                 accent: root.accent
                 textColor: root.textColor

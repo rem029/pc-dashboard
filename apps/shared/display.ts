@@ -55,4 +55,5 @@ export type DisplayReply = {
   fans: DisplayFan[];
   drives: DisplayDrive[];
   alerts: DisplayAlert[];
+  net?: { downBps: number; upBps: number } | null; // total speed of all network cards; missing/null = unknown (older agent)
 };

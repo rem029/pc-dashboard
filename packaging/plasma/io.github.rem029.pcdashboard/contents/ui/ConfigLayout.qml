@@ -29,6 +29,7 @@ KCM.SimpleKCM {
         { id: "memory", label: "Memory" },
         { id: "fans", label: "Fans" },
         { id: "storage", label: "Storage" },
+        { id: "network", label: "Network" },
         { id: "alerts", label: "Alerts" },
         { id: "clock", label: "Clock" },
         { id: "picture", label: "Picture" }
@@ -202,7 +203,7 @@ KCM.SimpleKCM {
 
         Controls.CheckBox {
             Kirigami.FormData.label: "Clock:"
-            text: "Show the clock as a line at the bottom (not as its own block)"
+            text: "Show the clock and network speed as one line at the bottom (not as their own blocks)"
             checked: root.cfg_clockFooter
             onToggled: root.cfg_clockFooter = checked
         }

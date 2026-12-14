@@ -86,6 +86,7 @@ export type DisplayInput = {
   driveLabels?: Record<string, string> | null;
   disks?: DiskSpace[] | null;
   firing?: Firing[];
+  net?: { downBps: number; upBps: number } | null;
 };
 
 export function buildDisplay(input: DisplayInput): DisplayReply {
@@ -160,7 +161,17 @@ export function buildDisplay(input: DisplayInput): DisplayReply {
     }
   }
 
-  return { v: 1, now, pcs: input.pcs, pc, online: true, ts: s.ts, cpu, gpu, mem, fans, drives, alerts };
+  return { v: 1, now, pcs: input.pcs, pc, online: true, ts: s.ts, cpu, gpu, mem, fans, drives, alerts, net: input.net ?? null };
+}
+
+// Live total network speed (quiet agent command, cheap). Older agents / no network module = null.
+async function netTotal(pc: string): Promise<{ downBps: number; upBps: number } | null> {
+  try {
+    const r = await command(pc, 'network.total', {}, 1500) as { downBps?: unknown; upBps?: unknown };
+    return typeof r?.downBps === 'number' && typeof r?.upBps === 'number' ? { downBps: r.downBps, upBps: r.upBps } : null;
+  } catch {
+    return null;
+  }
 }
 
 // ---------- GET /api/display ----------
@@ -199,6 +210,7 @@ export async function display(req: IncomingMessage, res: ServerResponse) {
     driveLabels: getJSON('ui.drives')?.labels ?? null,
     disks: await disksFor(agent.id),
     firing: firingList(),
+    net: await netTotal(agent.id),
   });
   send(200, reply);
 }

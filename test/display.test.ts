@@ -88,6 +88,7 @@ test('buildDisplay: online reply rounds numbers, merges spec names, shows defaul
       { id: 'nvme0n1p3', mount: '/', drive: 'nvme-samsung-980', usedGb: 210.44, totalGb: 931.51 },
       { id: 'sda1', mount: '/mnt/backup', drive: null, usedGb: 500.04, totalGb: 1863.02 },
     ],
+    net: { downBps: 1250000, upBps: 64000 },
     firing: [
       { ruleId: 'r1', agentId: 'desk', since: 10, title: 'CPU hot on desk', text: 'CPU temperature is 96 °C.' },
       { ruleId: 'r2', agentId: 'laptop', since: 20, title: 'PC offline on laptop', text: 'laptop has not reported.' },
@@ -117,6 +118,7 @@ test('buildDisplay: online reply rounds numbers, merges spec names, shows defaul
       { id: 'nvme-wd-black', name: 'WD Black SN850X', temp: 37.9, usedGb: null, totalGb: null },
     ],
     alerts: [{ title: 'CPU hot on desk', text: 'CPU temperature is 96 °C.' }],
+    net: { downBps: 1250000, upBps: 64000 },
   });
 });
 

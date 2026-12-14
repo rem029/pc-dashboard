@@ -4,7 +4,7 @@ import { execFile } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { networkInterfaces } from 'node:os';
 import { promisify } from 'node:util';
-import type { NetConnection, NetworkState, OpenPort } from '../../../../shared/network.ts';
+import type { NetConnection, NetTotal, NetworkState, OpenPort } from '../../../../shared/network.ts';
 import { appOf } from '../processes/linux.ts';
 import { parseNetDev, parseSs } from './parse.ts';
 
@@ -107,4 +107,18 @@ export function readNetwork(): Promise<NetworkState> {
   if (prev && performance.now() - prev.at < 500) return Promise.resolve(prev.state);
   inflight = measure().finally(() => { inflight = null; });
   return inflight;
+}
+
+// Total speed only (desktop widget, asked every second): reads /proc/net/dev, keeps its own previous reading.
+let prevTotal: { at: number; rx: number; tx: number } | null = null;
+
+export function readNetTotal(): NetTotal {
+  const now = performance.now();
+  const { rx, tx } = parseNetDev(readFileSync('/proc/net/dev', 'utf8'), physicalInterfaces());
+  const dt = prevTotal ? (now - prevTotal.at) / 1000 : 0;
+  const out = prevTotal && dt > 0
+    ? { downBps: Math.max(0, Math.round((rx - prevTotal.rx) / dt)), upBps: Math.max(0, Math.round((tx - prevTotal.tx) / dt)) }
+    : { downBps: 0, upBps: 0 };
+  prevTotal = { at: now, rx, tx };
+  return out;
 }

@@ -13,10 +13,10 @@
             <default>auto</default>
         </entry>
         <entry name="blocks" type="String">
-            <default>cpu,gpu,memory,fans,storage,alerts,clock,picture</default>
+            <default>cpu,gpu,memory,fans,storage,network,alerts,clock,picture</default>
         </entry>
         <entry name="blockOrder" type="String">
-            <default>cpu,gpu,memory,fans,storage,alerts,clock,picture</default>
+            <default>cpu,gpu,memory,fans,storage,network,alerts,clock,picture</default>
         </entry>
         <entry name="showGraphs" type="Bool">
             <default>true</default>

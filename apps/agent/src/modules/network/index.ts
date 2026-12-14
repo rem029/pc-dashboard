@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { platform } from 'node:os';
 import type { Availability } from '../../../../shared/protocol.ts';
 import type { AgentModule } from '../types.ts';
-import { readNetwork } from './linux.ts';
+import { readNetTotal, readNetwork } from './linux.ts';
 
 function checkAvailable(): Availability {
   if (platform() !== 'linux') return { ok: false, reason: `not built for ${platform()} yet` };
@@ -25,5 +25,6 @@ export const network: AgentModule = {
   available: () => availability,
   commands: {
     'network.state': () => readNetwork(),
+    'network.total': () => readNetTotal(),
   },
 };
