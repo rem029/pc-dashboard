@@ -20,6 +20,7 @@ import { pruneNetLog, startNetLog } from './netlog.ts';
 import { api } from './routes.ts';
 import { serveStatic } from './static.ts';
 import { mcp } from './mcp.ts';
+import { startDisplayServer } from './display.ts';
 
 const log = logger('core');
 if (!process.env.AGENT_TOKEN) log.warn('AGENT_TOKEN not set, using the dev token (fine on 127.0.0.1 only)');
@@ -61,6 +62,7 @@ safely('rollup', rollup)();
 startAlerts();
 startUpdateChecks();
 startNetLog();
+startDisplayServer();
 
 server.listen(PORT, HOST, () => log.info(`core on http://${HOST}:${PORT}`));
 

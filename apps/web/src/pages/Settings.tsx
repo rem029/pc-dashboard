@@ -88,6 +88,7 @@ export function Settings({ go }: { go: (p: Page) => void }) {
       </Group>
       <Group title="Access and log">
         <AiAccess />
+        <DesktopWidget />
         <Audit />
       </Group>
     </>
@@ -394,6 +395,22 @@ function AiAccess() {
           <FixBox command={token} />
         </div>
       )}
+    </Fold>
+  );
+}
+
+// ---------- desktop widget (local-only endpoint, its own port; nothing to set here) ----------
+function DesktopWidget() {
+  return (
+    <Fold id="widget" title="Desktop widget">
+      <p className="hint">
+        Shows the live numbers of a PC on its own KDE Plasma desktop, without a browser. It needs no key: the dashboard answers it
+        on a separate port that only programs on that PC can reach (never on the tailnet), and it can only read, never change anything.
+        It works on the PC that runs this dashboard.{' '}
+        <a href="https://github.com/rem029/pc-dashboard/tree/main/packaging/plasma" target="_blank" rel="noreferrer">How to install the widget</a>
+      </p>
+      <p className="hint">Widget address (on that PC)</p>
+      <FixBox command="http://127.0.0.1:8301" />
     </Fold>
   );
 }

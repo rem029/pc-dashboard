@@ -171,6 +171,7 @@ const ROUTES: Route[] = [
     },
   },
   { method: 'DELETE', path: /^\/api\/mcp\/token$/, run: () => { removeMcpToken(); audit('web', 'mcp.off'); return ok; } },
+
   // ---------- updates ----------
   { method: 'GET', path: /^\/api\/updates$/, run: () => updatesReply() },
   { method: 'POST', path: /^\/api\/updates\/check$/, run: () => check() },

@@ -26,6 +26,9 @@ export type OpenPort = {
   reach: 'this-pc' | 'tailnet' | 'network'; // who can connect (a firewall may still block it)
 };
 
+// network.total: only the total speed of all physical network cards (cheap: /proc/net/dev, no ss). For the desktop widget.
+export type NetTotal = { downBps: number; upBps: number };
+
 export type NetworkState = {                  // network.state
   ts: number;
   measuredOverSec: number;                    // 0 = first measurement, no speeds yet

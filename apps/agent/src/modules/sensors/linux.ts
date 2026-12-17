@@ -18,18 +18,20 @@ const CPU_TEMP = (() => {
 
 // ---------- NVMe drives: id from the model name, so it stays the same across boots ----------
 export const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+export const nvmeId = (model: string) => `nvme-${slug(model)}`;
 function findDrives() {
-  const out: { id: string; label: string; temp: string | null }[] = [];
+  const out: { ctrl: string; id: string; label: string; temp: string | null }[] = [];
   for (const n of list('/sys/class/nvme')) {
     const model = read(`/sys/class/nvme/${n}/model`) ?? n;
-    let id = `nvme-${slug(model)}`;
+    let id = nvmeId(model);
     if (out.some((d) => d.id === id)) id += `-${n}`; // two of the same model
     const hw = list(`/sys/class/nvme/${n}`).find((f) => f.startsWith('hwmon'));
-    out.push({ id, label: model, temp: hw ? `/sys/class/nvme/${n}/${hw}/temp1_input` : null });
+    out.push({ ctrl: n, id, label: model, temp: hw ? `/sys/class/nvme/${n}/${hw}/temp1_input` : null });
   }
   return out;
 }
 const DRIVES = findDrives();
+export const nvmeDriveId = (ctrl: string, model: string) => DRIVES.find((d) => d.ctrl === ctrl)?.id ?? nvmeId(model);
 
 // ---------- fans: every fanN_input on every chip, plus the GPU fan ----------
 function findFans() {
